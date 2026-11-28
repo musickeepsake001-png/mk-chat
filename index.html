@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT v10</title>
+  <title>MK CHAT v11</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -1082,6 +1082,37 @@
       const LANG_KEY = "mk_chat_lang";
       const THEME_KEY = "mk_chat_theme";
       const SESSION_KEY = "mk_chat_cached_session_v1";
+      const POSTS_KEY = "mk_chat_local_posts_v1";
+      const STATUSES_KEY = "mk_chat_local_statuses_v1";
+      const CHATS_KEY = "mk_chat_local_chats_v1";
+      const USERS_KEY = "mk_chat_local_users_v1";
+
+      const DEFAULT_PRIVACY = { hideLastSeen: false, hidePhoto: false, defaultShield: false, phoneAlerts: true };
+      const FILTERS = [
+        { id: "neon", label: "MK Neon", css: "contrast(1.25) saturate(1.6) hue-rotate(285deg)" },
+        { id: "purple", label: "Purple Vibe", css: "saturate(1.45) brightness(1.06) hue-rotate(-15deg)" },
+        { id: "warm", label: "Warm Glow", css: "sepia(0.32) saturate(1.35)" },
+        { id: "crisp", label: "Crisp HD", css: "contrast(1.3) brightness(1.05)" },
+        { id: "cinema", label: "Cinema Noir", css: "grayscale(1) contrast(1.35)" },
+        { id: "vintage", label: "Vintage", css: "sepia(0.5) contrast(1.1)" },
+        { id: "none", label: "Normal", css: "none" }
+      ];
+      const EMOJIS = ["😀", "😂", "❤️", "🔥", "🎶", "👏", "😍", "🙏", "💯", "✨", "🥳", "😢"];
+
+      function readJson(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (_) {
+          return fallback;
+        }
+      }
+
+      function writeJson(key, val) {
+        try {
+          localStorage.setItem(key, JSON.stringify(val));
+        } catch (_) {}
+      }
 
       function getLang() {
         try {
@@ -1097,46 +1128,136 @@
         } catch (_) {}
       }
 
-      function showToast(msg) {
-        var el = document.getElementById("toast");
-        if (!el) return;
-        el.textContent = msg;
-        el.classList.add("show");
-        clearTimeout(showToast._t);
-        showToast._t = setTimeout(function() { el.classList.remove("show"); }, 2400);
-      }
-
       function getSavedTheme() {
+        const cached = readJson(SESSION_KEY, null);
         try {
-          var cached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-          var t = localStorage.getItem(THEME_KEY) || (cached && cached.theme) || "light";
-          return t || "light";
+          return localStorage.getItem(THEME_KEY) || (cached && cached.theme) || "light";
         } catch (_) {
           return "light";
         }
       }
 
       function applyThemeNow(themeName) {
-        var chosen = themeName || "light";
+        const chosen = themeName || "light";
         try { localStorage.setItem(THEME_KEY, chosen); } catch (_) {}
         document.body.setAttribute("data-theme", chosen);
-        try {
-          var cached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-          if (cached) {
-            cached.theme = chosen;
-            localStorage.setItem(SESSION_KEY, JSON.stringify(cached));
-          }
-        } catch (_) {}
+        const cached = readJson(SESSION_KEY, null);
+        if (cached) {
+          cached.theme = chosen;
+          writeJson(SESSION_KEY, cached);
+        }
       }
 
-      // Apply saved theme immediately on load (default to light if none saved)
       applyThemeNow(getSavedTheme());
 
+      let savedPrivacy = Object.assign({}, DEFAULT_PRIVACY, readJson("mk_chat_privacy", {}));
+
+      const appState = {
+        user: null,
+        profile: null,
+        users: readJson(USERS_KEY, []),
+        posts: readJson(POSTS_KEY, []),
+        statuses: readJson(STATUSES_KEY, []),
+        chats: readJson(CHATS_KEY, {}),
+        activePeerId: null,
+        disappearing: false,
+        privacyShield: !!savedPrivacy.defaultShield,
+        peekActive: false,
+        cameraStream: null,
+        cameraFacing: "user",
+        cameraTarget: "post",
+        activeFilter: "neon",
+        pendingCameraMedia: "",
+        pendingCameraType: "",
+        pendingProfilePhoto: "",
+        mediaRecorder: null,
+        recordedChunks: [],
+        voiceRecorder: null,
+        voiceChunks: [],
+        statusQueue: [],
+        statusIndex: 0,
+        statusTimer: null,
+        isPublishing: false
+      };
+
+      window.__mkAppState = appState;
+      window.__mkGetSession = function() {
+        const s = readJson(SESSION_KEY, null);
+        return (s && s.uid) ? s : null;
+      };
+
+      function escapeHtml(str) {
+        if (!str) return "";
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.remove("show"), 2400);
+      }
+      window.showToast = showToast;
+
+      function triggerDeviceAlert(type = "beep", title = "MK CHAT", body = "New alert") {
+        if (!savedPrivacy.phoneAlerts) return;
+        try {
+          if (navigator.vibrate) {
+            navigator.vibrate(type === "ring" ? [300, 150, 300, 150, 400] : [120, 60, 120]);
+          }
+        } catch (_) {}
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const playTone = (freq, startOffset, dur) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = type === "ring" ? "triangle" : "sine";
+              osc.frequency.value = freq;
+              gain.gain.value = 0.14;
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(ctx.currentTime + startOffset);
+              osc.stop(ctx.currentTime + startOffset + dur);
+            };
+            if (type === "ring") {
+              playTone(587.33, 0, 0.22);
+              playTone(783.99, 0.24, 0.22);
+              playTone(987.77, 0.48, 0.32);
+              playTone(783.99, 0.85, 0.28);
+              setTimeout(() => ctx.close().catch(() => {}), 1300);
+            } else {
+              playTone(740, 0, 0.14);
+              setTimeout(() => ctx.close().catch(() => {}), 300);
+            }
+          }
+        } catch (_) {}
+        if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
+          try { new Notification(title, { body }); } catch (_) {}
+        }
+      }
+
+      window.testPhoneRingAndNotify = function() {
+        if ("Notification" in window && Notification.permission === "default") {
+          Notification.requestPermission().catch(() => {});
+        }
+        triggerDeviceAlert("ring", "MK CHAT Ring & Alert", "Phone ring, beep, and vibration test");
+        showToast("Testing ring, beep & vibration");
+      };
+
       function buildLocalUid(seed) {
-        var cleaned = String(seed || "member").toLowerCase().trim();
-        var out = "";
-        for (var i = 0; i < cleaned.length; i++) {
-          var code = cleaned.charCodeAt(i);
+        const cleaned = String(seed || "member").toLowerCase().trim();
+        let out = "";
+        for (let i = 0; i < cleaned.length; i++) {
+          const code = cleaned.charCodeAt(i);
           if ((code >= 97 && code <= 122) || (code >= 48 && code <= 57)) {
             out += cleaned[i];
           } else {
@@ -1146,81 +1267,82 @@
         return "mk_" + (out.slice(0, 22) || "user_01");
       }
 
+      function syncCurrentUserToDirectory() {
+        if (!appState.profile || !appState.profile.uid) return;
+        const idx = appState.users.findIndex((u) => u.uid === appState.profile.uid);
+        const entry = Object.assign({}, appState.profile, { online: !savedPrivacy.hideLastSeen, lastSeen: Date.now() });
+        if (idx >= 0) appState.users[idx] = entry;
+        else appState.users.unshift(entry);
+        writeJson(USERS_KEY, appState.users);
+      }
+
       function enterAppSession(nameVal, emailVal, phoneVal) {
-        var cleanName = (nameVal || "").trim() || (emailVal ? emailVal.split("@")[0] : "MK Member");
-        var cleanEmail = (emailVal || "").trim();
-        var cleanPhone = (phoneVal || "").trim();
-        var uid = buildLocalUid(cleanEmail || cleanPhone || cleanName);
-        var currentTheme = getSavedTheme();
+        const existingCached = readJson(SESSION_KEY, null);
+        const cleanName = (nameVal || "").trim() || (existingCached && existingCached.name) || (emailVal ? emailVal.split("@")[0] : "MK Member");
+        const cleanEmail = (emailVal || "").trim() || (existingCached && existingCached.email) || "";
+        const cleanPhone = (phoneVal || "").trim() || (existingCached && existingCached.phone) || "";
+        const uid = (existingCached && existingCached.uid) ? existingCached.uid : buildLocalUid(cleanEmail || cleanPhone || cleanName);
+        const currentTheme = getSavedTheme();
 
-        var existingCached = null;
-        try {
-          existingCached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-        } catch (_) {}
-
-        var cached = {
-          uid: (existingCached && existingCached.uid) ? existingCached.uid : uid,
-          name: cleanName || (existingCached && existingCached.name) || "MK Member",
-          phone: cleanPhone || (existingCached && existingCached.phone) || "",
-          email: cleanEmail || (existingCached && existingCached.email) || "",
+        const cached = {
+          uid,
+          name: cleanName,
+          phone: cleanPhone,
+          email: cleanEmail,
           photoURL: (existingCached && existingCached.photoURL) || "",
           bio: (existingCached && existingCached.bio) || "MK CHAT Creator • Music & Vibes",
           theme: currentTheme,
           lang: getLang(),
-          privacy: (existingCached && existingCached.privacy) || { hideLastSeen: false, hidePhoto: false, defaultShield: false, phoneAlerts: true },
+          privacy: Object.assign({}, DEFAULT_PRIVACY, savedPrivacy, (existingCached && existingCached.privacy) || {}),
           friends: (existingCached && existingCached.friends) || [],
           incomingRequests: (existingCached && existingCached.incomingRequests) || [],
           outgoingRequests: (existingCached && existingCached.outgoingRequests) || []
         };
 
+        savedPrivacy = Object.assign({}, DEFAULT_PRIVACY, cached.privacy);
+        appState.privacyShield = !!savedPrivacy.defaultShield;
+        appState.profile = cached;
+        appState.user = {
+          uid: cached.uid,
+          displayName: cached.name,
+          phoneNumber: cached.phone,
+          email: cached.email,
+          photoURL: cached.photoURL
+        };
+
+        writeJson(SESSION_KEY, cached);
         try {
-          localStorage.setItem(SESSION_KEY, JSON.stringify(cached));
           localStorage.setItem("mk_chat_registered", "1");
           localStorage.setItem("mk_chat_logged_out", "0");
         } catch (_) {}
 
         applyThemeNow(currentTheme);
+        syncCurrentUserToDirectory();
 
-        if (window.__mkAppState) {
-          window.__mkAppState.profile = cached;
-          if (!window.__mkAppState.user) {
-            window.__mkAppState.user = {
-              uid: cached.uid,
-              displayName: cached.name,
-              phoneNumber: cached.phone,
-              email: cached.email,
-              photoURL: cached.photoURL
-            };
-          }
-          if (typeof window.__mkRenderAll === "function") {
-            window.__mkRenderAll();
-          }
-        }
-
-        var authEl = document.getElementById("authScreen");
-        var mainEl = document.getElementById("mainApp");
+        const authEl = document.getElementById("authScreen");
+        const mainEl = document.getElementById("mainApp");
         if (authEl) authEl.style.display = "none";
         if (mainEl) mainEl.style.display = "block";
 
+        applyShieldStateToUi();
+        renderAllScreens();
+
         try {
           if (!history.state || !history.state.screen) {
-            history.replaceState({ screen: "home" }, "", "#home");
+            history.replaceState({ screen: getCurrentActiveScreen() }, "", "#" + getCurrentActiveScreen());
           }
         } catch (_) {}
 
         if (typeof window.__mkStartListeners === "function") {
           try { window.__mkStartListeners(); } catch (_) {}
         }
-
-        showToast(getLang() === "ha" ? ("Barka da zuwa " + cached.name) : ("Welcome, " + cached.name));
       }
 
-      // Restore session immediately on page load / refresh if registered and not explicitly logged out
       function restoreSessionOnRefresh() {
         try {
-          var loggedOut = localStorage.getItem("mk_chat_logged_out") === "1";
-          var registered = localStorage.getItem("mk_chat_registered") === "1";
-          var cached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+          const loggedOut = localStorage.getItem("mk_chat_logged_out") === "1";
+          const registered = localStorage.getItem("mk_chat_registered") === "1";
+          const cached = readJson(SESSION_KEY, null);
           if (!loggedOut && (registered || (cached && cached.uid))) {
             enterAppSession(
               cached && cached.name ? cached.name : "MK Member",
@@ -1231,32 +1353,58 @@
         } catch (_) {}
       }
 
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", restoreSessionOnRefresh);
-      } else {
-        restoreSessionOnRefresh();
-      }
+      window.switchAuthTab = function(mode) {
+        document.getElementById("tabPhone").classList.toggle("active", mode === "phone");
+        document.getElementById("tabEmail").classList.toggle("active", mode === "email");
+        document.getElementById("phoneAuthBox").style.display = mode === "phone" ? "block" : "none";
+        document.getElementById("emailAuthBox").style.display = mode === "email" ? "block" : "none";
+      };
+
+      window.togglePasswordVisibility = function() {
+        const inp = document.getElementById("authPassword");
+        const btn = document.querySelector(".pass-toggle");
+        if (!inp || !btn) return;
+        if (inp.type === "password") {
+          inp.type = "text";
+          btn.textContent = "Hide";
+        } else {
+          inp.type = "password";
+          btn.textContent = "Show";
+        }
+      };
+
+      window.handlePhoneAuth = async function() {
+        const phone = document.getElementById("authPhone").value.trim();
+        const name = document.getElementById("authName").value.trim();
+        if (!phone) return showToast("Please enter phone number");
+        enterAppSession(name, "", phone);
+        showToast("Welcome, " + (name || phone));
+        if (typeof window.__mkFirebasePhoneAuth === "function") {
+          window.__mkFirebasePhoneAuth(phone, document.getElementById("authOtp").value.trim());
+        }
+      };
 
       window.handleEmailAuth = function() {
-        var emailInp = document.getElementById("authEmail");
-        var passInp = document.getElementById("authPassword");
-        var nameInp = document.getElementById("authName");
-        var email = emailInp ? emailInp.value.trim() : "";
-        var pass = passInp ? passInp.value.trim() : "";
-        var name = nameInp ? nameInp.value.trim() : "";
+        const emailInp = document.getElementById("authEmail");
+        const passInp = document.getElementById("authPassword");
+        const nameInp = document.getElementById("authName");
+        const email = emailInp ? emailInp.value.trim() : "";
+        const pass = passInp ? passInp.value.trim() : "";
+        const name = nameInp ? nameInp.value.trim() : "";
 
         if (!email) {
-          showToast(getLang() === "ha" ? "Rubuta Email / Gmail" : "Please enter Email / Gmail");
+          showToast("Please enter Email / Gmail");
           if (emailInp) emailInp.focus();
           return;
         }
         if (!pass) {
-          showToast(getLang() === "ha" ? "Rubuta Password" : "Please enter Password");
+          showToast("Please enter Password");
           if (passInp) passInp.focus();
           return;
         }
 
         enterAppSession(name, email, "");
+        showToast("Welcome, " + (name || email.split("@")[0]));
 
         if (typeof window.__mkFirebaseEmailAuth === "function") {
           window.__mkFirebaseEmailAuth(email, pass, name);
@@ -1264,1692 +1412,1315 @@
       };
 
       window.setAppLanguage = function(langCode) {
-        var chosen = langCode === "ha" ? "ha" : "en";
+        const chosen = langCode === "ha" ? "ha" : "en";
         setLangStorage(chosen);
-        var sel = document.getElementById("appLanguageSelect");
-        if (sel) sel.value = chosen;
-        try {
-          var cached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-          if (cached) {
-            cached.lang = chosen;
-            localStorage.setItem(SESSION_KEY, JSON.stringify(cached));
-          }
-        } catch (_) {}
+        const s1 = document.getElementById("appLanguageSelect");
+        const s2 = document.getElementById("profileLanguageSelect");
+        if (s1) s1.value = chosen;
+        if (s2) s2.value = chosen;
+        const cached = readJson(SESSION_KEY, null);
+        if (cached) {
+          cached.lang = chosen;
+          writeJson(SESSION_KEY, cached);
+        }
         showToast(chosen === "ha" ? "Language set to Hausa" : "Language set to English");
       };
 
-      document.addEventListener("DOMContentLoaded", function() {
-        var sel = document.getElementById("appLanguageSelect");
-        if (sel) sel.value = getLang();
-      });
-
-      document.addEventListener("keydown", function(e) {
-        if (e.key === "Enter") {
-          var authEl = document.getElementById("authScreen");
-          if (authEl && authEl.style.display !== "none") {
-            var emailBox = document.getElementById("emailAuthBox");
-            if (emailBox && emailBox.style.display !== "none") {
-              e.preventDefault();
-              window.handleEmailAuth();
-            }
-          }
+      window.setAppTheme = async function(themeName) {
+        const chosen = themeName || "light";
+        applyThemeNow(chosen);
+        if (appState.profile) appState.profile.theme = chosen;
+        syncCurrentUserToDirectory();
+        if (typeof window.__mkFirebaseUpdateUser === "function" && appState.user && !appState.user.uid.startsWith("mk_")) {
+          window.__mkFirebaseUpdateUser(appState.user.uid, { theme: chosen });
         }
-      });
-    })();
-  </script>
-
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, setPersistence, browserLocalPersistence, RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyCJwn70eUGUhEvcKUc7e5iXjM-6o0Ey7yo",
-      authDomain: "mk-chat-fb502.firebaseapp.com",
-      projectId: "mk-chat-fb502",
-      storageBucket: "mk-chat-fb502.firebasestorage.app",
-      messagingSenderId: "490347870604",
-      appId: "1:490347870604:web:24dc1752aa8c6821473ea9"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-
-    const SESSION_CACHE_KEY = "mk_chat_cached_session_v1";
-
-    function loadCachedSession() {
-      try {
-        return JSON.parse(localStorage.getItem(SESSION_CACHE_KEY) || "null");
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function saveCachedSession(userObj, profileObj) {
-      if (!userObj) return;
-      try {
-        const cached = {
-          uid: userObj.uid,
-          name: (profileObj && profileObj.name) || userObj.displayName || "MK Member",
-          phone: (profileObj && profileObj.phone) || userObj.phoneNumber || "",
-          email: (profileObj && profileObj.email) || userObj.email || "",
-          photoURL: (profileObj && profileObj.photoURL) || userObj.photoURL || "",
-          bio: (profileObj && profileObj.bio) || "MK CHAT Creator • Music & Vibes",
-          theme: (profileObj && profileObj.theme) || localStorage.getItem("mk_chat_theme") || "dark",
-          privacy: Object.assign({}, DEFAULT_PRIVACY, savedPrivacy, (profileObj && profileObj.privacy) || {}),
-          friends: (profileObj && profileObj.friends) || [],
-          incomingRequests: (profileObj && profileObj.incomingRequests) || [],
-          outgoingRequests: (profileObj && profileObj.outgoingRequests) || []
-        };
-        localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(cached));
-        localStorage.setItem("mk_chat_registered", "1");
-      } catch (_) {}
-    }
-
-    function clearCachedSession() {
-      try {
-        localStorage.removeItem(SESSION_CACHE_KEY);
-      } catch (_) {}
-    }
-
-    function applyCachedSessionImmediate() {
-      const cached = loadCachedSession();
-      if (!cached || !cached.uid) return false;
-      savedPrivacy = Object.assign({}, DEFAULT_PRIVACY, savedPrivacy, cached.privacy || {});
-      state.privacyShield = !!savedPrivacy.defaultShield;
-      state.profile = cached;
-      if (!state.user) {
-        state.user = {
-          uid: cached.uid,
-          displayName: cached.name,
-          phoneNumber: cached.phone,
-          email: cached.email,
-          photoURL: cached.photoURL
-        };
-      }
-      if (cached.theme) {
-        document.body.setAttribute("data-theme", cached.theme);
-        localStorage.setItem("mk_chat_theme", cached.theme);
-      }
-      document.getElementById("authScreen").style.display = "none";
-      document.getElementById("mainApp").style.display = "block";
-      applyShieldStateToUi();
-      renderProfileTab();
-      return true;
-    }
-
-    setPersistence(auth, browserLocalPersistence).catch(() => {});
-    applyCachedSessionImmediate();
-
-    const DEFAULT_PRIVACY = { hideLastSeen: false, hidePhoto: false, defaultShield: false, phoneAlerts: true };
-    let savedPrivacy = Object.assign(
-      {},
-      DEFAULT_PRIVACY,
-      JSON.parse(localStorage.getItem("mk_chat_privacy") || "{}")
-    );
-
-    window.__mkGetSession = function() {
-      try {
-        const raw = localStorage.getItem(SESSION_CACHE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.uid) return parsed;
-        }
-      } catch (_) {}
-      return null;
-    };
-    window.__mkAppState = state;
-    window.__mkStartListeners = startRealtimeListeners;
-    window.__mkRenderAll = function() {
-      try { renderStatusStrip(); } catch (_) {}
-      try { renderHomeFeed(); } catch (_) {}
-      try { renderChatsTab(); } catch (_) {}
-      try { renderFriendsTab(); } catch (_) {}
-      try { renderProfileTab(); } catch (_) {}
-    };
-    const __bootSession = (window.__mkGetSession && window.__mkGetSession()) || null;
-    const state = {
-      user: __bootSession ? {
-        uid: __bootSession.uid,
-        displayName: __bootSession.name,
-        phoneNumber: __bootSession.phone,
-        email: __bootSession.email,
-        photoURL: __bootSession.photoURL
-      } : null,
-      profile: __bootSession ? Object.assign({}, __bootSession) : null,
-      users: [],
-      posts: [],
-      statuses: [],
-      activePeerId: null,
-      disappearing: false,
-      privacyShield: !!savedPrivacy.defaultShield,
-      peekActive: false,
-      phoneConfirmation: null,
-      cameraStream: null,
-      cameraFacing: "user",
-      cameraTarget: "post",
-      activeFilter: "neon",
-      pendingCameraMedia: "",
-      pendingCameraType: "",
-      pendingProfilePhoto: "",
-      mediaRecorder: null,
-      recordedChunks: [],
-      voiceRecorder: null,
-      voiceChunks: [],
-      statusQueue: [],
-      statusIndex: 0,
-      statusTimer: null,
-      notifiedMsgIds: new Set(),
-      markedReadMsgIds: new Set(),
-      isPublishing: false,
-      listenersStarted: false
-    };
-
-    const FILTERS = [
-      { id: "neon", label: "MK Neon", css: "contrast(1.25) saturate(1.6) hue-rotate(285deg)" },
-      { id: "purple", label: "Purple Vibe", css: "saturate(1.45) brightness(1.06) hue-rotate(-15deg)" },
-      { id: "warm", label: "Warm Glow", css: "sepia(0.32) saturate(1.35)" },
-      { id: "crisp", label: "Crisp HD", css: "contrast(1.3) brightness(1.05)" },
-      { id: "cinema", label: "Cinema Noir", css: "grayscale(1) contrast(1.35)" },
-      { id: "vintage", label: "Vintage", css: "sepia(0.5) contrast(1.1)" },
-      { id: "none", label: "Normal", css: "none" }
-    ];
-
-    const EMOJIS = ["😀", "😂", "❤️", "🔥", "🎶", "👏", "😍", "🙏", "💯", "✨", "🥳", "😢"];
-
-    function escapeHtml(str) {
-      if (!str) return "";
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
-
-    function showToast(msg) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.classList.add("show");
-      clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.remove("show"), 2400);
-    }
-
-    function triggerDeviceAlert(type = "beep", title = "MK CHAT", body = "New alert") {
-      if (!savedPrivacy.phoneAlerts) return;
-      try {
-        if (navigator.vibrate) {
-          navigator.vibrate(type === "ring" ? [300, 150, 300, 150, 400] : [120, 60, 120]);
-        }
-      } catch (_) {}
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          const playTone = (freq, startOffset, dur) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = type === "ring" ? "triangle" : "sine";
-            osc.frequency.value = freq;
-            gain.gain.value = 0.14;
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(ctx.currentTime + startOffset);
-            osc.stop(ctx.currentTime + startOffset + dur);
-          };
-          if (type === "ring") {
-            playTone(587.33, 0, 0.22);
-            playTone(783.99, 0.24, 0.22);
-            playTone(987.77, 0.48, 0.32);
-            playTone(783.99, 0.85, 0.28);
-            setTimeout(() => ctx.close().catch(() => {}), 1300);
-          } else {
-            playTone(740, 0, 0.14);
-            setTimeout(() => ctx.close().catch(() => {}), 300);
-          }
-        }
-      } catch (_) {}
-      if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
-        try { new Notification(title, { body }); } catch (_) {}
-      }
-    }
-
-    if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
-    }
-
-    window.testPhoneRingAndNotify = function() {
-      if ("Notification" in window && Notification.permission === "default") {
-        Notification.requestPermission().catch(() => {});
-      }
-      triggerDeviceAlert("ring", "MK CHAT Ring & Alert", "Phone ring, beep, and vibration test");
-      showToast("Testing ring, beep & vibration");
-    };
-
-    window.setAppTheme = async function(themeName) {
-      const chosen = themeName || "light";
-      document.body.setAttribute("data-theme", chosen);
-      localStorage.setItem("mk_chat_theme", chosen);
-      if (state.profile) state.profile.theme = chosen;
-      try {
-        const cached = JSON.parse(localStorage.getItem(SESSION_CACHE_KEY) || "null");
-        if (cached) {
-          cached.theme = chosen;
-          localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(cached));
-        }
-      } catch (_) {}
-      if (state.user && state.user.uid && !state.user.uid.startsWith("mk_")) {
-        await updateDoc(doc(db, "users", state.user.uid), { theme: chosen }).catch(() => {});
-      }
-      showToast(`Theme switched to ${chosen}`);
-    };
-
-    const savedTheme = localStorage.getItem("mk_chat_theme");
-    if (savedTheme) {
-      document.body.setAttribute("data-theme", savedTheme);
-    }
-
-    function applyShieldStateToUi() {
-      const room = document.getElementById("chatRoom");
-      room.classList.toggle("shield-blur", !!state.privacyShield);
-      if (!state.privacyShield) {
-        state.peekActive = false;
-        room.classList.remove("peek-active");
-      }
-      document.getElementById("privacyShieldBtn").classList.toggle("active", !!state.privacyShield);
-      document.getElementById("shieldPeekBar").style.display = state.privacyShield ? "flex" : "none";
-    }
-
-    window.openSettingsModal = function() {
-      document.getElementById("privHideLastSeen").checked = !!savedPrivacy.hideLastSeen;
-      document.getElementById("privHidePhoto").checked = !!savedPrivacy.hidePhoto;
-      document.getElementById("privDefaultShield").checked = !!savedPrivacy.defaultShield;
-      document.getElementById("privPhoneAlerts").checked = savedPrivacy.phoneAlerts !== false;
-      try { var lSel = document.getElementById("appLanguageSelect"); if (lSel) lSel.value = localStorage.getItem("mk_chat_lang") || "en"; } catch (_) {}
-      document.getElementById("settingsModal").classList.add("open");
-      history.pushState({ modal: "settings" }, "");
-    };
-
-    window.closeSettingsModal = function(pop = true) {
-      document.getElementById("settingsModal").classList.remove("open");
-      if (pop && history.state?.modal === "settings") history.back();
-    };
-
-    window.savePrivacySettings = async function() {
-      savedPrivacy = {
-        hideLastSeen: document.getElementById("privHideLastSeen").checked,
-        hidePhoto: document.getElementById("privHidePhoto").checked,
-        defaultShield: document.getElementById("privDefaultShield").checked,
-        phoneAlerts: document.getElementById("privPhoneAlerts").checked
+        showToast("Theme switched to " + chosen);
       };
-      localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
-      state.privacyShield = !!savedPrivacy.defaultShield;
-      applyShieldStateToUi();
-      if (state.user) {
-        await updateDoc(doc(db, "users", state.user.uid), {
-          privacy: savedPrivacy,
-          online: !savedPrivacy.hideLastSeen,
-          lastSeen: Date.now()
-        }).catch(() => {});
-      }
-      showToast("Privacy settings updated");
-    };
 
-    window.switchAuthTab = function(mode) {
-      document.getElementById("tabPhone").classList.toggle("active", mode === "phone");
-      document.getElementById("tabEmail").classList.toggle("active", mode === "email");
-      document.getElementById("phoneAuthBox").style.display = mode === "phone" ? "block" : "none";
-      document.getElementById("emailAuthBox").style.display = mode === "email" ? "block" : "none";
-    };
-
-    window.togglePasswordVisibility = function() {
-      const inp = document.getElementById("authPassword");
-      const btn = document.querySelector(".pass-toggle");
-      if (inp.type === "password") {
-        inp.type = "text";
-        btn.textContent = "Hide";
-      } else {
-        inp.type = "password";
-        btn.textContent = "Show";
-      }
-    };
-
-    window.handlePhoneAuth = async function() {
-      const phone = document.getElementById("authPhone").value.trim();
-      const otp = document.getElementById("authOtp").value.trim();
-      if (!phone) return showToast("Enter phone number");
-      try {
-        if (!state.phoneConfirmation) {
-          if (!window.recaptchaVerifier) {
-            window.recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
-          }
-          state.phoneConfirmation = await signInWithPhoneNumber(auth, phone, window.recaptchaVerifier);
-          document.getElementById("otpBox").style.display = "block";
-          document.getElementById("phoneActionBtn").textContent = "Verify OTP Code";
-          showToast("OTP code sent");
-        } else {
-          if (!otp) return showToast("Enter OTP code");
-          await state.phoneConfirmation.confirm(otp);
-          state.phoneConfirmation = null;
-          localStorage.setItem("mk_chat_registered", "1");
+      function applyShieldStateToUi() {
+        const room = document.getElementById("chatRoom");
+        if (!room) return;
+        room.classList.toggle("shield-blur", !!appState.privacyShield);
+        if (!appState.privacyShield) {
+          appState.peekActive = false;
+          room.classList.remove("peek-active");
         }
-      } catch (err) {
-        state.phoneConfirmation = null;
-        document.getElementById("otpBox").style.display = "none";
-        document.getElementById("phoneActionBtn").textContent = "Send Code / Sign In";
-        showToast(err.message || "Phone sign-in failed");
+        const shieldBtn = document.getElementById("privacyShieldBtn");
+        const peekBar = document.getElementById("shieldPeekBar");
+        if (shieldBtn) shieldBtn.classList.toggle("active", !!appState.privacyShield);
+        if (peekBar) peekBar.style.display = appState.privacyShield ? "flex" : "none";
       }
-    };
 
-    window.__mkFirebaseEmailAuth = async function(email, pass, displayName) {
-      try {
-        try {
-          await signInWithEmailAndPassword(auth, email, pass);
-        } catch (_) {
-          await createUserWithEmailAndPassword(auth, email, pass);
-        }
-        if (displayName && auth.currentUser && !auth.currentUser.displayName) {
-          await updateProfile(auth.currentUser, { displayName }).catch(() => {});
-        }
-        localStorage.setItem("mk_chat_registered", "1");
-      } catch (_) {}
-    };
-
-    async function ensureUserDoc(firebaseUser) {
-      const displayName = document.getElementById("authName").value.trim() || firebaseUser.displayName || "MK Member";
-      const ref = doc(db, "users", firebaseUser.uid);
-      const snap = await getDoc(ref);
-      const baseData = {
-        uid: firebaseUser.uid,
-        name: displayName,
-        phone: firebaseUser.phoneNumber || "",
-        email: firebaseUser.email || "",
-        photoURL: firebaseUser.photoURL || "",
-        bio: "MK CHAT Creator • Music & Vibes",
-        online: !savedPrivacy.hideLastSeen,
-        lastSeen: Date.now(),
-        theme: localStorage.getItem("mk_chat_theme") || "light",
-        privacy: savedPrivacy,
-        friends: [],
-        incomingRequests: [],
-        outgoingRequests: []
+      window.openSettingsModal = function() {
+        document.getElementById("privHideLastSeen").checked = !!savedPrivacy.hideLastSeen;
+        document.getElementById("privHidePhoto").checked = !!savedPrivacy.hidePhoto;
+        document.getElementById("privDefaultShield").checked = !!savedPrivacy.defaultShield;
+        document.getElementById("privPhoneAlerts").checked = savedPrivacy.phoneAlerts !== false;
+        const lang = getLang();
+        const s1 = document.getElementById("appLanguageSelect");
+        const s2 = document.getElementById("profileLanguageSelect");
+        if (s1) s1.value = lang;
+        if (s2) s2.value = lang;
+        document.getElementById("settingsModal").classList.add("open");
+        try { history.pushState({ modal: "settings" }, ""); } catch (_) {}
       };
-      if (!snap.exists()) {
-        await setDoc(ref, baseData);
-        state.profile = baseData;
-      } else {
-        const existing = snap.data();
-        const mergedPrivacy = Object.assign({}, DEFAULT_PRIVACY, savedPrivacy, existing.privacy || {});
-        savedPrivacy = mergedPrivacy;
-        localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
-        state.privacyShield = !!savedPrivacy.defaultShield;
+
+      window.closeSettingsModal = function(pop = true) {
+        document.getElementById("settingsModal").classList.remove("open");
+        if (pop && history.state && history.state.modal === "settings") history.back();
+      };
+
+      window.savePrivacySettings = async function() {
+        savedPrivacy = {
+          hideLastSeen: document.getElementById("privHideLastSeen").checked,
+          hidePhoto: document.getElementById("privHidePhoto").checked,
+          defaultShield: document.getElementById("privDefaultShield").checked,
+          phoneAlerts: document.getElementById("privPhoneAlerts").checked
+        };
+        writeJson("mk_chat_privacy", savedPrivacy);
+        if (appState.profile) appState.profile.privacy = savedPrivacy;
+        appState.privacyShield = !!savedPrivacy.defaultShield;
         applyShieldStateToUi();
-        await updateDoc(ref, {
-          online: !mergedPrivacy.hideLastSeen,
-          lastSeen: Date.now(),
-          name: existing.name || displayName,
-          privacy: mergedPrivacy
-        });
-        state.profile = Object.assign({}, baseData, existing, {
-          privacy: mergedPrivacy,
-          online: !mergedPrivacy.hideLastSeen
-        });
-      }
-      const activeTheme = localStorage.getItem("mk_chat_theme") || state.profile.theme || "light";
-      document.body.setAttribute("data-theme", activeTheme);
-      localStorage.setItem("mk_chat_theme", activeTheme);
-      if (!firebaseUser.displayName && state.profile.name) {
-        await updateProfile(firebaseUser, { displayName: state.profile.name }).catch(() => {});
-      }
-      saveCachedSession(firebaseUser, state.profile);
-    }
-
-    let authSettledOnce = false;
-    onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        authSettledOnce = true;
-        localStorage.setItem("mk_chat_registered", "1");
-        state.user = user;
-        saveCachedSession(user, state.profile);
-        document.getElementById("authScreen").style.display = "none";
-        document.getElementById("mainApp").style.display = "block";
-        if (!history.state || !history.state.screen) {
-          history.replaceState({ screen: getCurrentActiveScreen() }, "", "#" + getCurrentActiveScreen());
+        syncCurrentUserToDirectory();
+        const cached = readJson(SESSION_KEY, null);
+        if (cached) {
+          cached.privacy = savedPrivacy;
+          writeJson(SESSION_KEY, cached);
         }
-        startRealtimeListeners();
-        await ensureUserDoc(user).catch(() => {});
-      } else {
-        const cached = loadCachedSession();
-        if (!authSettledOnce && cached && cached.uid) {
-          authSettledOnce = true;
-          applyCachedSessionImmediate();
-          startRealtimeListeners();
+        if (typeof window.__mkFirebaseUpdateUser === "function" && appState.user && !appState.user.uid.startsWith("mk_")) {
+          window.__mkFirebaseUpdateUser(appState.user.uid, {
+            privacy: savedPrivacy,
+            online: !savedPrivacy.hideLastSeen,
+            lastSeen: Date.now()
+          });
+        }
+        showToast("Privacy settings updated");
+      };
+
+      function getCurrentActiveScreen() {
+        const activeEl = document.querySelector(".screen.active");
+        if (!activeEl || !activeEl.id) return "home";
+        return activeEl.id.replace("screen-", "");
+      }
+
+      function activateScreenOnly(screenName) {
+        const valid = ["home", "chats", "create", "friends", "profile"];
+        const targetName = valid.includes(screenName) ? screenName : "home";
+        document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+        const target = document.getElementById("screen-" + targetName);
+        if (target) target.classList.add("active");
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === targetName));
+        if (targetName === "profile") renderProfileTab();
+        if (targetName === "friends") renderFriendsTab();
+        if (targetName === "chats") renderChatsTab();
+        if (targetName === "home") { renderStatusStrip(); renderHomeFeed(); }
+      }
+
+      window.openScreen = function(screenName, pushHist = true) {
+        activateScreenOnly(screenName);
+        if (pushHist) {
+          try { history.pushState({ screen: screenName }, "", "#" + screenName); } catch (_) {}
+        }
+      };
+
+      window.addEventListener("popstate", (event) => {
+        if (document.getElementById("cameraModal").classList.contains("open")) {
+          closeCameraModal(false);
           return;
         }
-        authSettledOnce = true;
-        if (localStorage.getItem("mk_chat_logged_out") !== "1" && cached && cached.uid) {
-          applyCachedSessionImmediate();
-          startRealtimeListeners();
+        if (document.getElementById("settingsModal").classList.contains("open")) {
+          closeSettingsModal(false);
           return;
         }
-        state.user = null;
-        document.getElementById("mainApp").style.display = "none";
-        document.getElementById("authScreen").style.display = "block";
-      }
-    });
-
-    function startRealtimeListeners() {
-      if (state.listenersStarted) return;
-      state.listenersStarted = true;
-      onSnapshot(collection(db, "users"), (snap) => {
-        if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-        state.users = snap.docs.map((d) => d.data());
-        const me = state.users.find((u) => u.uid === state.user.uid);
-        if (me) {
-          state.profile = me;
-          saveCachedSession(state.user, me);
-          if (me.privacy) {
-            savedPrivacy = Object.assign({}, DEFAULT_PRIVACY, me.privacy);
-            localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
-          }
+        if (document.getElementById("fullPhotoModal").classList.contains("open")) {
+          closeFullPhotoModal(false);
+          return;
         }
-        renderStatusStrip();
-        renderFriendsTab();
-        renderChatsTab();
-        renderProfileTab();
-        updateActivePeerHeader();
-      });
-      onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc")), (snap) => {
-        if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-        state.posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        renderHomeFeed();
-      });
-      onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc")), (snap) => {
-        if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-        const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
-        state.statuses = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .filter((s) => (s.createdAt || 0) >= dayAgo);
-        renderStatusStrip();
-        renderHomeFeed();
-        renderChatsTab();
-        renderFriendsTab();
-      });
-    }
-
-    window.openScreen = function(screenName, pushHist = true) {
-      document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
-      const target = document.getElementById("screen-" + screenName);
-      if (target) target.classList.add("active");
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === screenName));
-      if (pushHist) {
-        history.pushState({ screen: screenName }, "", "#" + screenName);
-      }
-    };
-
-    function getCurrentActiveScreen() {
-      const activeEl = document.querySelector(".screen.active");
-      if (!activeEl || !activeEl.id) return "home";
-      return activeEl.id.replace("screen-", "");
-    }
-
-    function activateScreenOnly(screenName) {
-      const valid = ["home", "chats", "create", "friends", "profile"];
-      const targetName = valid.includes(screenName) ? screenName : "home";
-      document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
-      const target = document.getElementById("screen-" + targetName);
-      if (target) target.classList.add("active");
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === targetName));
-    }
-
-    window.addEventListener("popstate", (event) => {
-      if (document.getElementById("cameraModal").classList.contains("open")) {
-        closeCameraModal(false);
-        return;
-      }
-      if (document.getElementById("settingsModal").classList.contains("open")) {
-        closeSettingsModal(false);
-        return;
-      }
-      if (document.getElementById("fullPhotoModal").classList.contains("open")) {
-        closeFullPhotoModal(false);
-        return;
-      }
-      if (document.getElementById("avatarChoiceModal").classList.contains("open")) {
-        closeAvatarChoiceModal(false);
-        return;
-      }
-      if (document.getElementById("chatRoom").classList.contains("open")) {
-        closeChatRoom(false);
-        return;
-      }
-      if (document.getElementById("statusModal").classList.contains("open")) {
-        closeStatusModal(false);
-        return;
-      }
-      if (document.getElementById("userPopupModal").classList.contains("open")) {
-        closeUserPopup(false);
-        return;
-      }
-
-      const stateScreen = event.state && event.state.screen;
-      if (stateScreen) {
-        activateScreenOnly(stateScreen);
-        return;
-      }
-
-      const hashScreen = (window.location.hash || "").replace("#", "");
-      if (hashScreen) {
-        activateScreenOnly(hashScreen);
-        return;
-      }
-
-      const cur = getCurrentActiveScreen();
-      if (cur !== "home") {
-        activateScreenOnly("home");
-      }
-    });
-
-    function formatLastSeen(userObj) {
-      if (userObj?.privacy?.hideLastSeen) return "Last seen hidden";
-      const ts = userObj?.lastSeen;
-      if (!ts) return "Offline";
-      const diffMs = Math.max(0, Date.now() - ts);
-      const mins = Math.floor(diffMs / 60000);
-      const hrs = Math.floor(diffMs / 3600000);
-      const dateStr = new Date(ts).toLocaleDateString();
-      if (mins < 2) return `Last seen today • ${dateStr}`;
-      return `Last seen ${hrs}h ago • ${dateStr}`;
-    }
-
-    function getUserById(uid) {
-      return state.users.find((u) => u.uid === uid) || { uid, name: "MK User", bio: "" };
-    }
-
-    function isFriend(uid) {
-      return uid === state.user?.uid || (state.profile?.friends || []).includes(uid);
-    }
-
-    function canSeeUserPhoto(userObj) {
-      if (!userObj?.photoURL) return false;
-      if (userObj.uid === state.user?.uid) return true;
-      if (userObj?.privacy?.hidePhoto && !isFriend(userObj.uid)) return false;
-      return true;
-    }
-
-    function userHasActiveStatus(uid) {
-      if (!uid) return false;
-      if (uid !== state.user?.uid && !isFriend(uid)) return false;
-      return state.statuses.some((s) => s.uid === uid);
-    }
-
-    window.triggerQuickProfilePhotoPick = function(ev) {
-      if (ev) ev.stopPropagation();
-      const inp = document.getElementById("quickProfilePhotoInput");
-      if (inp) inp.click();
-    };
-
-    window.handleQuickProfilePhotoPick = async function(input) {
-      if (!input.files || !input.files[0] || !state.user) return;
-      let dataUrl = await fileToDataUrl(input.files[0]);
-      dataUrl = await compressImageDataUrl(dataUrl, 480, 0.8);
-      input.value = "";
-      if (!checkFirestoreDataSize(dataUrl, "Profile photo")) return;
-      try {
-        await updateDoc(doc(db, "users", state.user.uid), { photoURL: dataUrl });
-        if (state.profile) state.profile.photoURL = dataUrl;
-        state.pendingProfilePhoto = "";
-        showToast("Profile photo updated");
-        renderProfileTab();
-        renderStatusStrip();
-        renderHomeFeed();
-        renderChatsTab();
-        renderFriendsTab();
-      } catch (err) {
-        showToast(err.message || "Could not update profile photo");
-      }
-    };
-
-    window.handleAvatarTap = function(ev, uid) {
-      if (ev) ev.stopPropagation();
-      if (!uid) return;
-      const u = getUserById(uid);
-      const hasStatus = userHasActiveStatus(uid);
-      const canViewPic = canSeeUserPhoto(u);
-
-      if (hasStatus) {
-        openAvatarChoiceModal(uid);
-      } else if (canViewPic) {
-        openFullProfilePhoto(uid);
-      } else {
-        showToast(u.privacy?.hidePhoto && !isFriend(uid) ? "Profile photo is private" : "No profile photo yet");
-      }
-    };
-
-    window.openAvatarChoiceModal = function(uid) {
-      const u = getUserById(uid);
-      const canViewPic = canSeeUserPhoto(u);
-      document.getElementById("avatarChoiceContent").innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <h4 style="font-size:16px;">${escapeHtml(u.name || "MK User")}</h4>
-          <button class="btn-secondary" onclick="closeAvatarChoiceModal()">✕</button>
-        </div>
-        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">
-          What would you like to view?
-        </p>
-        <div style="display:flex; flex-direction:column; gap:10px;">
-          <button class="btn-primary" onclick="closeAvatarChoiceModal(); openStatusForUser('${uid}')">⭕ View Status (24h)</button>
-          <button class="btn-secondary" style="padding:12px; font-size:14px;" onclick="closeAvatarChoiceModal(); openFullProfilePhoto('${uid}')">
-            🖼️ ${canViewPic ? "Open Profile Photo (Full Screen)" : "Profile Photo"}
-          </button>
-        </div>
-      `;
-      document.getElementById("avatarChoiceModal").classList.add("open");
-      history.pushState({ modal: "avatarChoice" }, "");
-    };
-
-    window.closeAvatarChoiceModal = function(pop = true) {
-      document.getElementById("avatarChoiceModal").classList.remove("open");
-      if (pop && history.state?.modal === "avatarChoice") history.back();
-    };
-
-    window.openFullProfilePhoto = function(uid) {
-      const u = getUserById(uid);
-      const isMe = uid === state.user?.uid;
-      const canViewPic = canSeeUserPhoto(u);
-
-      if (!canViewPic) {
-        if (isMe) {
-          showToast("No profile photo set yet — tap ➕ to add one");
-        } else {
-          showToast(u.privacy?.hidePhoto && !isFriend(uid) ? "Profile photo is hidden for non-friends" : "No profile photo");
+        if (document.getElementById("avatarChoiceModal").classList.contains("open")) {
+          closeAvatarChoiceModal(false);
+          return;
         }
-        return;
-      }
-
-      document.getElementById("fullPhotoContent").innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <span style="font-weight:700; font-size:15px;">${escapeHtml(u.name || "Profile Photo")}</span>
-          <button class="btn-secondary" onclick="closeFullPhotoModal()">✕</button>
-        </div>
-        <img src="${u.photoURL}" alt="${escapeHtml(u.name || "Profile")}" class="full-photo-img" />
-        <div style="display:flex; gap:8px; margin-top:8px;">
-          ${isMe ? `<button class="btn-primary" style="flex:1;" onclick="closeFullPhotoModal(); triggerQuickProfilePhotoPick()">➕ Change Photo</button>` : ""}
-          <button class="btn-secondary" style="flex:1;" onclick="downloadWithWatermark('${u.photoURL}', false, 'MK-Profile')">⬇ Download Photo</button>
-        </div>
-      `;
-      document.getElementById("fullPhotoModal").classList.add("open");
-      history.pushState({ modal: "fullPhoto" }, "");
-    };
-
-    window.closeFullPhotoModal = function(pop = true) {
-      document.getElementById("fullPhotoModal").classList.remove("open");
-      if (pop && history.state?.modal === "fullPhoto") history.back();
-    };
-
-    function renderAvatarHtml(userObj, sizeClass = "mini-avatar", extraStyle = "", options = {}) {
-      const uid = userObj?.uid || "";
-      const safeName = escapeHtml(userObj?.name || "User");
-      const initial = escapeHtml((userObj?.name || "U")[0].toUpperCase());
-      const showPlus = !!(options.showPlus && uid && uid === state.user?.uid);
-      const enableTap = options.clickable !== false && !!uid;
-      const hasStatusRing = !options.suppressRing && userHasActiveStatus(uid);
-      const ringClass = hasStatusRing ? " has-status-ring" : "";
-      const plusClass = sizeClass === "avatar-circle" || extraStyle.includes("width:60px") ? "profile-plus-btn lg" : "profile-plus-btn";
-      const plusHtml = showPlus
-        ? `<button type="button" class="${plusClass}" title="Change Profile Photo" onclick="triggerQuickProfilePhotoPick(event)">➕</button>`
-        : "";
-
-      const safeStyle = extraStyle
-        ? `${extraStyle}; flex-shrink:0; max-width:100%;`
-        : "flex-shrink:0;";
-      let baseEl = "";
-      if (canSeeUserPhoto(userObj)) {
-        baseEl = `<img src="${userObj.photoURL}" alt="${safeName}" class="${sizeClass}${ringClass}" style="${safeStyle} object-fit:cover; object-position:center top;" />`;
-      } else {
-        baseEl = `<div class="${sizeClass}${ringClass}" style="${safeStyle}">${initial}</div>`;
-      }
-
-      const tapAttr = enableTap ? ` onclick="handleAvatarTap(event, '${uid}')"` : "";
-      return `<div class="avatar-wrap"${tapAttr}>${baseEl}${plusHtml}</div>`;
-    }
-
-    async function fileToDataUrl(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-    }
-
-    async function compressImageDataUrl(dataUrl, maxDim = 900, quality = 0.78) {
-      return new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL("image/jpeg", quality));
-        };
-        img.onerror = () => resolve(dataUrl);
-        img.src = dataUrl;
-      });
-    }
-
-    async function applyWatermarkToImage(dataUrl, labelText = "MK CHAT") {
-      return new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          canvas.width = img.width;
-          canvas.height = img.height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0);
-          const pad = Math.max(14, Math.floor(canvas.width * 0.03));
-          const fontSize = Math.max(16, Math.floor(canvas.width * 0.04));
-          ctx.font = `bold ${fontSize}px sans-serif`;
-          const textWidth = ctx.measureText(labelText).width;
-          ctx.fillStyle = "rgba(20, 9, 29, 0.72)";
-          ctx.fillRect(
-            canvas.width - textWidth - pad * 2,
-            canvas.height - fontSize - pad * 1.8,
-            textWidth + pad * 1.4,
-            fontSize + pad
-          );
-          ctx.fillStyle = "#ffffff";
-          ctx.fillText(labelText, canvas.width - textWidth - pad * 1.3, canvas.height - pad * 1.1);
-          resolve(canvas.toDataURL("image/jpeg", 0.85));
-        };
-        img.onerror = () => resolve(dataUrl);
-        img.src = dataUrl;
-      });
-    }
-
-    function checkFirestoreDataSize(dataUrl, label = "Media") {
-      if (!dataUrl) return true;
-      const approxBytes = Math.ceil((dataUrl.length * 3) / 4);
-      if (approxBytes > 880000) {
-        showToast(`${label} too large for database (keep under ~850KB)`);
-        return false;
-      }
-      return true;
-    }
-
-    window.downloadWithWatermark = async function(mediaSrc, isVideo = false, title = "MK-CHAT") {
-      if (!mediaSrc) return showToast("No media to save");
-      try {
-        if (!isVideo && mediaSrc.startsWith("data:image")) {
-          const stamped = await applyWatermarkToImage(mediaSrc, "MK CHAT");
-          const a = document.createElement("a");
-          a.href = stamped;
-          a.download = `${title}-MK-CHAT.jpg`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          showToast("Downloaded with MK CHAT watermark");
-        } else {
-          const a = document.createElement("a");
-          a.href = mediaSrc;
-          a.download = isVideo ? `${title}-MK-CHAT.webm` : `${title}-MK-CHAT`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          showToast("File download started");
+        if (document.getElementById("chatRoom").classList.contains("open")) {
+          closeChatRoom(false);
+          return;
         }
-      } catch (_) {
-        showToast("Download could not complete");
-      }
-    };
+        if (document.getElementById("statusModal").classList.contains("open")) {
+          closeStatusModal(false);
+          return;
+        }
+        if (document.getElementById("userPopupModal").classList.contains("open")) {
+          closeUserPopup(false);
+          return;
+        }
+        const stateScreen = event.state && event.state.screen;
+        if (stateScreen) {
+          activateScreenOnly(stateScreen);
+          return;
+        }
+        const hashScreen = (window.location.hash || "").replace("#", "");
+        if (hashScreen) {
+          activateScreenOnly(hashScreen);
+          return;
+        }
+        if (getCurrentActiveScreen() !== "home") {
+          activateScreenOnly("home");
+        }
+      });
 
-    window.triggerCreateGalleryPick = function() {
-      document.getElementById("createFileInput").click();
-    };
-
-    window.handleCreateFileChange = async function(input) {
-      if (!input.files || !input.files[0]) return;
-      const f = input.files[0];
-      let dataUrl = await fileToDataUrl(f);
-      const mType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
-      if (mType === "image") {
-        dataUrl = await compressImageDataUrl(dataUrl);
+      function formatLastSeen(userObj) {
+        if (userObj && userObj.privacy && userObj.privacy.hideLastSeen) return "Last seen hidden";
+        const ts = userObj && userObj.lastSeen;
+        if (!ts) return "Offline";
+        const diffMs = Math.max(0, Date.now() - ts);
+        const mins = Math.floor(diffMs / 60000);
+        const hrs = Math.floor(diffMs / 3600000);
+        const dateStr = new Date(ts).toLocaleDateString();
+        if (mins < 2) return `Last seen today • ${dateStr}`;
+        return `Last seen ${hrs}h ago • ${dateStr}`;
       }
-      if (!checkFirestoreDataSize(dataUrl, "File")) {
+
+      function getUserById(uid) {
+        if (appState.profile && uid === appState.profile.uid) return appState.profile;
+        return appState.users.find((u) => u.uid === uid) || { uid, name: "MK User", bio: "" };
+      }
+
+      function isFriend(uid) {
+        return uid === appState.user?.uid || (appState.profile?.friends || []).includes(uid);
+      }
+
+      function canSeeUserPhoto(userObj) {
+        if (!userObj || !userObj.photoURL) return false;
+        if (userObj.uid === appState.user?.uid) return true;
+        if (userObj.privacy && userObj.privacy.hidePhoto && !isFriend(userObj.uid)) return false;
+        return true;
+      }
+
+      function userHasActiveStatus(uid) {
+        if (!uid) return false;
+        if (uid !== appState.user?.uid && !isFriend(uid)) return false;
+        return appState.statuses.some((s) => s.uid === uid);
+      }
+
+      window.triggerQuickProfilePhotoPick = function(ev) {
+        if (ev) ev.stopPropagation();
+        const inp = document.getElementById("quickProfilePhotoInput");
+        if (inp) inp.click();
+      };
+
+      window.handleQuickProfilePhotoPick = async function(input) {
+        if (!input.files || !input.files[0]) return;
+        let dataUrl = await fileToDataUrl(input.files[0]);
+        dataUrl = await compressImageDataUrl(dataUrl, 480, 0.8);
         input.value = "";
-        return;
-      }
-      state.pendingCameraMedia = dataUrl;
-      state.pendingCameraType = mType;
-      renderCreatePreview();
-    };
-
-    function renderCreatePreview() {
-      const box = document.getElementById("createPreviewBox");
-      if (!state.pendingCameraMedia) {
-        box.innerHTML = "";
-        return;
-      }
-      if (state.pendingCameraType === "video") {
-        box.innerHTML = `<video src="${state.pendingCameraMedia}" controls class="post-media"></video>`;
-      } else if (state.pendingCameraType === "audio") {
-        box.innerHTML = `<audio src="${state.pendingCameraMedia}" controls style="width:100%;"></audio>`;
-      } else {
-        box.innerHTML = `<img src="${state.pendingCameraMedia}" class="post-media" />`;
-      }
-    }
-
-    window.publishContent = async function() {
-      if (state.isPublishing) return;
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) {
-        const s = window.__mkGetSession();
-        state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL };
-        state.profile = s;
-      }
-      if (!state.user) return showToast("Please sign in first");
-      const dest = document.getElementById("createType").value;
-      const caption = document.getElementById("createCaption").value.trim();
-      const fileInput = document.getElementById("createFileInput");
-      let mediaData = state.pendingCameraMedia || "";
-      let mediaType = state.pendingCameraType || "";
-      if (!mediaData && fileInput.files && fileInput.files[0]) {
-        const f = fileInput.files[0];
-        mediaData = await fileToDataUrl(f);
-        mediaType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
-        if (mediaType === "image") {
-          mediaData = await compressImageDataUrl(mediaData);
+        if (!checkFirestoreDataSize(dataUrl, "Profile photo")) return;
+        if (appState.profile) appState.profile.photoURL = dataUrl;
+        if (appState.user) appState.user.photoURL = dataUrl;
+        appState.pendingProfilePhoto = "";
+        const cached = readJson(SESSION_KEY, null);
+        if (cached) {
+          cached.photoURL = dataUrl;
+          writeJson(SESSION_KEY, cached);
         }
-      }
-      if (!caption && !mediaData) return showToast("Add text or media first");
-      if (!checkFirestoreDataSize(mediaData, "Media")) return;
+        syncCurrentUserToDirectory();
+        if (typeof window.__mkFirebaseUpdateUser === "function" && appState.user && !appState.user.uid.startsWith("mk_")) {
+          window.__mkFirebaseUpdateUser(appState.user.uid, { photoURL: dataUrl });
+        }
+        showToast("Profile photo updated");
+        renderAllScreens();
+      };
 
-      const btn = document.getElementById("publishBtn");
-      state.isPublishing = true;
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "Publishing...";
-      }
-      try {
-        if (dest === "status") {
-          await addDoc(collection(db, "statuses"), {
-            uid: state.user.uid,
-            authorName: state.profile?.name || "MK Member",
-            text: caption,
-            mediaData,
-            mediaType,
-            views: [],
-            createdAt: Date.now()
-          });
-          showToast("24h Status posted");
-        } else {
-          await addDoc(collection(db, "posts"), {
-            uid: state.user.uid,
-            authorName: state.profile?.name || "MK Member",
-            caption,
-            mediaData,
-            mediaType,
-            likes: [],
-            createdAt: Date.now()
-          });
-          showToast("Post published");
-        }
-        document.getElementById("createCaption").value = "";
-        fileInput.value = "";
-        state.pendingCameraMedia = "";
-        state.pendingCameraType = "";
-        renderCreatePreview();
-        openScreen("home");
-      } catch (err) {
-        showToast(err.message || "Failed to publish");
-      } finally {
-        state.isPublishing = false;
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = "Publish Now";
-        }
-      }
-    };
-
-    function renderStatusStrip() {
-      const strip = document.getElementById("statusStrip");
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      const myStatus = state.statuses.find((s) => s.uid === state.user.uid);
-      let html = `
-        <div class="status-item" onclick="${myStatus ? `openStatusForUser('${state.user.uid}')` : `openScreen('create')`}">
-          <div class="status-ring ${myStatus ? "" : "seen"}">
-            ${renderAvatarHtml(state.profile, "avatar-circle", "", { showPlus: true, clickable: false, suppressRing: true })}
-          </div>
-          <div class="status-name">${myStatus ? "My Status" : "+ Status"}</div>
-        </div>
-      `;
-      const byUser = {};
-      state.statuses.forEach((s) => {
-        if (s.uid !== state.user.uid && isFriend(s.uid)) {
-          if (!byUser[s.uid]) byUser[s.uid] = [];
-          byUser[s.uid].push(s);
-        }
-      });
-      Object.keys(byUser).forEach((uid) => {
+      window.handleAvatarTap = function(ev, uid) {
+        if (ev) ev.stopPropagation();
+        if (!uid) return;
         const u = getUserById(uid);
-        const list = byUser[uid];
-        const allSeen = list.every((item) => (item.views || []).includes(state.user.uid));
-        html += `
-          <div class="status-item" onclick="openStatusForUser('${uid}')">
-            <div class="status-ring ${allSeen ? "seen" : ""}">
-              ${renderAvatarHtml(u, "avatar-circle", "", { clickable: false, suppressRing: true })}
-            </div>
-            <div class="status-name">${escapeHtml(u.name)}</div>
+        const hasStatus = userHasActiveStatus(uid);
+        const canViewPic = canSeeUserPhoto(u);
+        if (hasStatus) openAvatarChoiceModal(uid);
+        else if (canViewPic) openFullProfilePhoto(uid);
+        else showToast(u.privacy?.hidePhoto && !isFriend(uid) ? "Profile photo is private" : "No profile photo yet");
+      };
+
+      window.openAvatarChoiceModal = function(uid) {
+        const u = getUserById(uid);
+        const canViewPic = canSeeUserPhoto(u);
+        document.getElementById("avatarChoiceContent").innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h4 style="font-size:16px;">${escapeHtml(u.name || "MK User")}</h4>
+            <button class="btn-secondary" onclick="closeAvatarChoiceModal()">✕</button>
+          </div>
+          <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">What would you like to view?</p>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <button class="btn-primary" onclick="closeAvatarChoiceModal(); openStatusForUser('${uid}')">⭕ View Status (24h)</button>
+            <button class="btn-secondary" style="padding:12px; font-size:14px;" onclick="closeAvatarChoiceModal(); openFullProfilePhoto('${uid}')">
+              🖼️ ${canViewPic ? "Open Profile Photo (Full Screen)" : "Profile Photo"}
+            </button>
           </div>
         `;
-      });
-      strip.innerHTML = html;
-    }
+        document.getElementById("avatarChoiceModal").classList.add("open");
+        try { history.pushState({ modal: "avatarChoice" }, ""); } catch (_) {}
+      };
 
-    window.openStatusForUser = async function(uid) {
-      state.statusQueue = state.statuses.filter((s) => s.uid === uid);
-      if (!state.statusQueue.length) return;
-      state.statusIndex = 0;
-      document.getElementById("statusModal").classList.add("open");
-      history.pushState({ modal: "status" }, "");
-      await showCurrentStatusItem();
-    };
+      window.closeAvatarChoiceModal = function(pop = true) {
+        document.getElementById("avatarChoiceModal").classList.remove("open");
+        if (pop && history.state && history.state.modal === "avatarChoice") history.back();
+      };
 
-    async function showCurrentStatusItem() {
-      clearTimeout(state.statusTimer);
-      if (state.statusIndex >= state.statusQueue.length) {
-        closeStatusModal();
-        return;
-      }
-      const item = state.statusQueue[state.statusIndex];
-      const u = getUserById(item.uid);
-      const views = Array.from(new Set([...(item.views || []), state.user.uid]));
-      await updateDoc(doc(db, "statuses", item.id), { views }).catch(() => {});
-      document.getElementById("statusViewerHeader").textContent = `${u.name} • ${views.length} views`;
-      let bodyHtml = "";
-      if (item.mediaType === "video" && item.mediaData) {
-        bodyHtml += `<video src="${item.mediaData}" controls autoplay class="post-media"></video>`;
-      } else if (item.mediaData) {
-        bodyHtml += `<img src="${item.mediaData}" class="post-media" />`;
-      }
-      if (item.text) {
-        bodyHtml += `<p style="margin-top:8px;">${escapeHtml(item.text)}</p>`;
-      }
-      document.getElementById("statusViewerBody").innerHTML = bodyHtml;
-      state.statusTimer = setTimeout(() => {
-        state.statusIndex += 1;
-        showCurrentStatusItem();
-      }, 6000);
-    }
-
-    window.closeStatusModal = function(pop = true) {
-      clearTimeout(state.statusTimer);
-      document.getElementById("statusModal").classList.remove("open");
-      if (pop && history.state?.modal === "status") history.back();
-    };
-
-    window.replyToStatus = async function() {
-      const item = state.statusQueue[state.statusIndex];
-      const txt = document.getElementById("statusReplyInput").value.trim();
-      if (!item || !txt) return;
-      await sendMessageToPeer(item.uid, `Status reply: ${txt}`);
-      document.getElementById("statusReplyInput").value = "";
-      showToast("Replied to status");
-    };
-
-    function renderHomeFeed() {
-      const feed = document.getElementById("homeFeedList");
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      if (!state.posts.length) {
-        feed.innerHTML = `<div class="post-card" style="text-align:center; color:var(--text-muted);">No posts yet. Tap + Create to share!</div>`;
-        return;
-      }
-      feed.innerHTML = state.posts.map((p) => {
-        const u = getUserById(p.uid);
-        const liked = (p.likes || []).includes(state.user.uid);
-        let mediaTag = "";
-        if (p.mediaType === "video" && p.mediaData) {
-          mediaTag = `<video src="${p.mediaData}" controls class="post-media"></video>`;
-        } else if (p.mediaType === "audio" && p.mediaData) {
-          mediaTag = `<audio src="${p.mediaData}" controls style="width:100%; margin:10px 0;"></audio>`;
-        } else if (p.mediaData) {
-          mediaTag = `<img src="${p.mediaData}" class="post-media" />`;
+      window.openFullProfilePhoto = function(uid) {
+        const u = getUserById(uid);
+        const isMe = uid === appState.user?.uid;
+        const canViewPic = canSeeUserPhoto(u);
+        if (!canViewPic) {
+          showToast(isMe ? "No profile photo set yet — tap ➕ to add one" : "No profile photo");
+          return;
         }
-        return `
-          <div class="post-card">
-            <div class="post-head">
-              <div class="user-row" onclick="openUserPopup('${p.uid}')">
-                ${renderAvatarHtml(u, "mini-avatar", "", { showPlus: true })}
-                <div>
-                  <div style="font-weight:700; font-size:14px;">${escapeHtml(u.name)}</div>
-                  <div style="font-size:11px; color:var(--text-muted);">${new Date(p.createdAt || Date.now()).toLocaleString()}</div>
-                </div>
-              </div>
-              ${p.uid !== state.user.uid ? `<button class="btn-secondary" onclick="openChatRoom('${p.uid}')">Chat</button>` : ""}
-            </div>
-            ${p.caption ? `<p style="font-size:14px;">${escapeHtml(p.caption)}</p>` : ""}
-            ${mediaTag}
-            <div class="post-actions">
-              <button class="btn-secondary" onclick="toggleLikePost('${p.id}')">${liked ? "❤️" : "🤍"} ${(p.likes || []).length}</button>
-              ${p.mediaData ? `<button class="btn-secondary" onclick="downloadWithWatermark('${p.mediaData}', ${p.mediaType === "video"}, 'MK-Post')">⬇ Download</button>` : ""}
-            </div>
+        document.getElementById("fullPhotoContent").innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-weight:700; font-size:15px;">${escapeHtml(u.name || "Profile Photo")}</span>
+            <button class="btn-secondary" onclick="closeFullPhotoModal()">✕</button>
+          </div>
+          <img src="${u.photoURL}" alt="${escapeHtml(u.name || "Profile")}" class="full-photo-img" />
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            ${isMe ? `<button class="btn-primary" style="flex:1;" onclick="closeFullPhotoModal(); triggerQuickProfilePhotoPick()">➕ Change Photo</button>` : ""}
+            <button class="btn-secondary" style="flex:1;" onclick="downloadWithWatermark('${u.photoURL}', false, 'MK-Profile')">⬇ Download Photo</button>
           </div>
         `;
-      }).join("");
-    }
+        document.getElementById("fullPhotoModal").classList.add("open");
+        try { history.pushState({ modal: "fullPhoto" }, ""); } catch (_) {}
+      };
 
-    window.toggleLikePost = async function(postId) {
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      const post = state.posts.find((x) => x.id === postId);
-      if (!post) return;
-      const likes = [...(post.likes || [])];
-      const idx = likes.indexOf(state.user.uid);
-      if (idx >= 0) likes.splice(idx, 1);
-      else likes.push(state.user.uid);
-      await updateDoc(doc(db, "posts", postId), { likes }).catch(() => showToast("Could not update like"));
-    };
+      window.closeFullPhotoModal = function(pop = true) {
+        document.getElementById("fullPhotoModal").classList.remove("open");
+        if (pop && history.state && history.state.modal === "fullPhoto") history.back();
+      };
 
-    window.findByPhoneNumber = function() {
-      const q = document.getElementById("findByPhoneInput").value.trim().replace(/\s+/g, "");
-      if (!q) return showToast("Enter phone number");
-      const found = state.users.find((u) => u.uid !== state.user?.uid && (u.phone || "").replace(/\s+/g, "").includes(q));
-      if (!found) return showToast("No registered user with that number");
-      openChatRoom(found.uid);
-    };
-
-    function renderChatsTab() {
-      const container = document.getElementById("chatThreadsList");
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      const friends = state.users.filter((u) => u.uid !== state.user.uid && isFriend(u.uid));
-      if (!friends.length) {
-        container.innerHTML = `<div class="post-card" style="color:var(--text-muted); font-size:13px;">Add friends in Friends tab or search by registered number above.</div>`;
-        return;
+      function renderAvatarHtml(userObj, sizeClass = "mini-avatar", extraStyle = "", options = {}) {
+        const uid = userObj?.uid || "";
+        const safeName = escapeHtml(userObj?.name || "User");
+        const initial = escapeHtml((userObj?.name || "U")[0].toUpperCase());
+        const showPlus = !!(options.showPlus && uid && uid === appState.user?.uid);
+        const enableTap = options.clickable !== false && !!uid;
+        const hasStatusRing = !options.suppressRing && userHasActiveStatus(uid);
+        const ringClass = hasStatusRing ? " has-status-ring" : "";
+        const plusClass = sizeClass === "avatar-circle" || extraStyle.includes("width:60px") ? "profile-plus-btn lg" : "profile-plus-btn";
+        const plusHtml = showPlus
+          ? `<button type="button" class="${plusClass}" title="Change Profile Photo" onclick="triggerQuickProfilePhotoPick(event)">➕</button>`
+          : "";
+        const safeStyle = extraStyle ? `${extraStyle}; flex-shrink:0; max-width:100%;` : "flex-shrink:0;";
+        const baseEl = canSeeUserPhoto(userObj)
+          ? `<img src="${userObj.photoURL}" alt="${safeName}" class="${sizeClass}${ringClass}" style="${safeStyle} object-fit:cover; object-position:center top;" />`
+          : `<div class="${sizeClass}${ringClass}" style="${safeStyle}">${initial}</div>`;
+        const tapAttr = enableTap ? ` onclick="handleAvatarTap(event, '${uid}')"` : "";
+        return `<div class="avatar-wrap"${tapAttr}>${baseEl}${plusHtml}</div>`;
       }
-      container.innerHTML = friends.map((u) => `
-        <div class="chat-list-item" onclick="openChatRoom('${u.uid}')">
-          <div class="user-row">
-            ${renderAvatarHtml(u, "mini-avatar")}
-            <div>
-              <div style="font-weight:700;">${escapeHtml(u.name)}</div>
-              <div style="font-size:12px; color:var(--text-muted);">${u.online && !u.privacy?.hideLastSeen ? "🟢 Online" : escapeHtml(formatLastSeen(u))}</div>
-            </div>
-          </div>
-          <span style="font-size:12px; color:var(--text-muted);">Open →</span>
-        </div>
-      `).join("");
-    }
 
-    function renderFriendsTab() {
-      const q = (document.getElementById("searchFriendsInput")?.value || "").toLowerCase().trim();
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      const incoming = state.profile?.incomingRequests || [];
-      const reqBox = document.getElementById("friendRequestsList");
-      if (!incoming.length) {
-        reqBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">No pending requests</div>`;
-      } else {
-        reqBox.innerHTML = incoming.map((uid) => {
+      async function fileToDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function compressImageDataUrl(dataUrl, maxDim = 900, quality = 0.78) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.onerror = () => resolve(dataUrl);
+          img.src = dataUrl;
+        });
+      }
+
+      async function applyWatermarkToImage(dataUrl, labelText = "MK CHAT") {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = img.width;
+            canvas.height = img.height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0);
+            const pad = Math.max(14, Math.floor(canvas.width * 0.03));
+            const fontSize = Math.max(16, Math.floor(canvas.width * 0.04));
+            ctx.font = `bold ${fontSize}px sans-serif`;
+            const textWidth = ctx.measureText(labelText).width;
+            ctx.fillStyle = "rgba(20, 9, 29, 0.72)";
+            ctx.fillRect(canvas.width - textWidth - pad * 2, canvas.height - fontSize - pad * 1.8, textWidth + pad * 1.4, fontSize + pad);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(labelText, canvas.width - textWidth - pad * 1.3, canvas.height - pad * 1.1);
+            resolve(canvas.toDataURL("image/jpeg", 0.85));
+          };
+          img.onerror = () => resolve(dataUrl);
+          img.src = dataUrl;
+        });
+      }
+
+      function checkFirestoreDataSize(dataUrl, label = "Media") {
+        if (!dataUrl) return true;
+        const approxBytes = Math.ceil((dataUrl.length * 3) / 4);
+        if (approxBytes > 880000) {
+          showToast(`${label} too large (keep under ~850KB)`);
+          return false;
+        }
+        return true;
+      }
+
+      window.downloadWithWatermark = async function(mediaSrc, isVideo = false, title = "MK-CHAT") {
+        if (!mediaSrc) return showToast("No media to save");
+        try {
+          if (!isVideo && mediaSrc.startsWith("data:image")) {
+            const stamped = await applyWatermarkToImage(mediaSrc, "MK CHAT");
+            const a = document.createElement("a");
+            a.href = stamped;
+            a.download = `${title}-MK-CHAT.jpg`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showToast("Downloaded with MK CHAT watermark");
+          } else {
+            const a = document.createElement("a");
+            a.href = mediaSrc;
+            a.download = isVideo ? `${title}-MK-CHAT.webm` : `${title}-MK-CHAT`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showToast("File download started");
+          }
+        } catch (_) {
+          showToast("Download could not complete");
+        }
+      };
+
+      window.triggerCreateGalleryPick = function() {
+        document.getElementById("createFileInput").click();
+      };
+
+      window.handleCreateFileChange = async function(input) {
+        if (!input.files || !input.files[0]) return;
+        const f = input.files[0];
+        let dataUrl = await fileToDataUrl(f);
+        const mType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
+        if (mType === "image") dataUrl = await compressImageDataUrl(dataUrl);
+        if (!checkFirestoreDataSize(dataUrl, "File")) {
+          input.value = "";
+          return;
+        }
+        appState.pendingCameraMedia = dataUrl;
+        appState.pendingCameraType = mType;
+        renderCreatePreview();
+      };
+
+      function renderCreatePreview() {
+        const box = document.getElementById("createPreviewBox");
+        if (!box) return;
+        if (!appState.pendingCameraMedia) {
+          box.innerHTML = "";
+          return;
+        }
+        if (appState.pendingCameraType === "video") {
+          box.innerHTML = `<video src="${appState.pendingCameraMedia}" controls class="post-media"></video>`;
+        } else if (appState.pendingCameraType === "audio") {
+          box.innerHTML = `<audio src="${appState.pendingCameraMedia}" controls style="width:100%;"></audio>`;
+        } else {
+          box.innerHTML = `<img src="${appState.pendingCameraMedia}" class="post-media" />`;
+        }
+      }
+
+      window.publishContent = async function() {
+        if (appState.isPublishing) return;
+        if (!appState.user) {
+          const s = window.__mkGetSession();
+          if (s) enterAppSession(s.name, s.email, s.phone);
+        }
+        if (!appState.user) return showToast("Please sign in first");
+
+        const dest = document.getElementById("createType").value;
+        const caption = document.getElementById("createCaption").value.trim();
+        const fileInput = document.getElementById("createFileInput");
+        let mediaData = appState.pendingCameraMedia || "";
+        let mediaType = appState.pendingCameraType || "";
+
+        if (!mediaData && fileInput.files && fileInput.files[0]) {
+          const f = fileInput.files[0];
+          mediaData = await fileToDataUrl(f);
+          mediaType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
+          if (mediaType === "image") mediaData = await compressImageDataUrl(mediaData);
+        }
+        if (!caption && !mediaData) return showToast("Add text or media first");
+        if (!checkFirestoreDataSize(mediaData, "Media")) return;
+
+        const btn = document.getElementById("publishBtn");
+        appState.isPublishing = true;
+        if (btn) { btn.disabled = true; btn.textContent = "Publishing..."; }
+
+        try {
+          if (dest === "status") {
+            const newStatus = {
+              id: "st_" + Date.now(),
+              uid: appState.user.uid,
+              authorName: appState.profile?.name || "MK Member",
+              text: caption,
+              mediaData,
+              mediaType,
+              views: [],
+              createdAt: Date.now()
+            };
+            appState.statuses.unshift(newStatus);
+            writeJson(STATUSES_KEY, appState.statuses);
+            if (typeof window.__mkFirebasePublishStatus === "function") {
+              window.__mkFirebasePublishStatus(newStatus);
+            }
+            showToast("24h Status posted");
+          } else {
+            const newPost = {
+              id: "po_" + Date.now(),
+              uid: appState.user.uid,
+              authorName: appState.profile?.name || "MK Member",
+              caption,
+              mediaData,
+              mediaType,
+              likes: [],
+              createdAt: Date.now()
+            };
+            appState.posts.unshift(newPost);
+            writeJson(POSTS_KEY, appState.posts);
+            if (typeof window.__mkFirebasePublishPost === "function") {
+              window.__mkFirebasePublishPost(newPost);
+            }
+            showToast("Post published");
+          }
+          document.getElementById("createCaption").value = "";
+          fileInput.value = "";
+          appState.pendingCameraMedia = "";
+          appState.pendingCameraType = "";
+          renderCreatePreview();
+          openScreen("home");
+          renderAllScreens();
+        } finally {
+          appState.isPublishing = false;
+          if (btn) { btn.disabled = false; btn.textContent = "Publish Now"; }
+        }
+      };
+
+      function renderStatusStrip() {
+        const strip = document.getElementById("statusStrip");
+        if (!strip || !appState.user) return;
+        const myStatus = appState.statuses.find((s) => s.uid === appState.user.uid);
+        let html = `
+          <div class="status-item" onclick="${myStatus ? `openStatusForUser('${appState.user.uid}')` : `openScreen('create')`}">
+            <div class="status-ring ${myStatus ? "" : "seen"}">
+              ${renderAvatarHtml(appState.profile, "avatar-circle", "", { showPlus: true, clickable: false, suppressRing: true })}
+            </div>
+            <div class="status-name">${myStatus ? "My Status" : "+ Status"}</div>
+          </div>
+        `;
+        const byUser = {};
+        appState.statuses.forEach((s) => {
+          if (s.uid !== appState.user.uid && isFriend(s.uid)) {
+            if (!byUser[s.uid]) byUser[s.uid] = [];
+            byUser[s.uid].push(s);
+          }
+        });
+        Object.keys(byUser).forEach((uid) => {
           const u = getUserById(uid);
-          return `
-            <div class="chat-list-item">
-              <div class="user-row">
-                ${renderAvatarHtml(u, "mini-avatar")}
-                <div>
-                  <div style="font-weight:700;">${escapeHtml(u.name)}</div>
-                  <div style="font-size:11px; color:var(--text-muted);">Number hidden until accepted</div>
-                </div>
+          const list = byUser[uid];
+          const allSeen = list.every((item) => (item.views || []).includes(appState.user.uid));
+          html += `
+            <div class="status-item" onclick="openStatusForUser('${uid}')">
+              <div class="status-ring ${allSeen ? "seen" : ""}">
+                ${renderAvatarHtml(u, "avatar-circle", "", { clickable: false, suppressRing: true })}
               </div>
-              <div style="display:flex; gap:6px;">
-                <button class="btn-primary" style="width:auto; padding:7px 12px;" onclick="acceptFriendRequest('${uid}')">Accept</button>
-                <button class="btn-secondary" onclick="declineFriendRequest('${uid}')">Decline</button>
+              <div class="status-name">${escapeHtml(u.name)}</div>
+            </div>
+          `;
+        });
+        strip.innerHTML = html;
+      }
+
+      window.openStatusForUser = async function(uid) {
+        appState.statusQueue = appState.statuses.filter((s) => s.uid === uid);
+        if (!appState.statusQueue.length) return;
+        appState.statusIndex = 0;
+        document.getElementById("statusModal").classList.add("open");
+        try { history.pushState({ modal: "status" }, ""); } catch (_) {}
+        await showCurrentStatusItem();
+      };
+
+      async function showCurrentStatusItem() {
+        clearTimeout(appState.statusTimer);
+        if (appState.statusIndex >= appState.statusQueue.length) {
+          closeStatusModal();
+          return;
+        }
+        const item = appState.statusQueue[appState.statusIndex];
+        const u = getUserById(item.uid);
+        const views = Array.from(new Set([...(item.views || []), appState.user.uid]));
+        item.views = views;
+        writeJson(STATUSES_KEY, appState.statuses);
+        document.getElementById("statusViewerHeader").textContent = `${u.name} • ${views.length} views`;
+        let bodyHtml = "";
+        if (item.mediaType === "video" && item.mediaData) bodyHtml += `<video src="${item.mediaData}" controls autoplay class="post-media"></video>`;
+        else if (item.mediaData) bodyHtml += `<img src="${item.mediaData}" class="post-media" />`;
+        if (item.text) bodyHtml += `<p style="margin-top:8px;">${escapeHtml(item.text)}</p>`;
+        document.getElementById("statusViewerBody").innerHTML = bodyHtml;
+        appState.statusTimer = setTimeout(() => {
+          appState.statusIndex += 1;
+          showCurrentStatusItem();
+        }, 6000);
+      }
+
+      window.closeStatusModal = function(pop = true) {
+        clearTimeout(appState.statusTimer);
+        document.getElementById("statusModal").classList.remove("open");
+        if (pop && history.state && history.state.modal === "status") history.back();
+      };
+
+      window.replyToStatus = async function() {
+        const item = appState.statusQueue[appState.statusIndex];
+        const txt = document.getElementById("statusReplyInput").value.trim();
+        if (!item || !txt) return;
+        await sendMessageToPeer(item.uid, `Status reply: ${txt}`);
+        document.getElementById("statusReplyInput").value = "";
+        showToast("Replied to status");
+      };
+
+      function renderHomeFeed() {
+        const feed = document.getElementById("homeFeedList");
+        if (!feed || !appState.user) return;
+        if (!appState.posts.length) {
+          feed.innerHTML = `<div class="post-card" style="text-align:center; color:var(--text-muted);">No posts yet. Tap + Create to share!</div>`;
+          return;
+        }
+        feed.innerHTML = appState.posts.map((p) => {
+          const u = getUserById(p.uid);
+          const liked = (p.likes || []).includes(appState.user.uid);
+          let mediaTag = "";
+          if (p.mediaType === "video" && p.mediaData) mediaTag = `<video src="${p.mediaData}" controls class="post-media"></video>`;
+          else if (p.mediaType === "audio" && p.mediaData) mediaTag = `<audio src="${p.mediaData}" controls style="width:100%; margin:10px 0;"></audio>`;
+          else if (p.mediaData) mediaTag = `<img src="${p.mediaData}" class="post-media" />`;
+          return `
+            <div class="post-card">
+              <div class="post-head">
+                <div class="user-row" onclick="openUserPopup('${p.uid}')">
+                  ${renderAvatarHtml(u, "mini-avatar", "", { showPlus: true })}
+                  <div>
+                    <div style="font-weight:700; font-size:14px;">${escapeHtml(u.name)}</div>
+                    <div style="font-size:11px; color:var(--text-muted);">${new Date(p.createdAt || Date.now()).toLocaleString()}</div>
+                  </div>
+                </div>
+                ${p.uid !== appState.user.uid ? `<button class="btn-secondary" onclick="openChatRoom('${p.uid}')">Chat</button>` : ""}
+              </div>
+              ${p.caption ? `<p style="font-size:14px;">${escapeHtml(p.caption)}</p>` : ""}
+              ${mediaTag}
+              <div class="post-actions">
+                <button class="btn-secondary" onclick="toggleLikePost('${p.id}')">${liked ? "❤️" : "🤍"} ${(p.likes || []).length}</button>
+                ${p.mediaData ? `<button class="btn-secondary" onclick="downloadWithWatermark('${p.mediaData}', ${p.mediaType === "video"}, 'MK-Post')">⬇ Download</button>` : ""}
               </div>
             </div>
           `;
         }).join("");
       }
 
-      const others = state.users.filter((u) => u.uid !== state.user.uid && (!q || (u.name || "").toLowerCase().includes(q)));
-      document.getElementById("suggestedFriendsList").innerHTML = others.map((u) => {
-        const alreadyFriend = isFriend(u.uid);
-        const sent = (state.profile?.outgoingRequests || []).includes(u.uid);
-        return `
-          <div class="chat-list-item">
-            <div class="user-row" onclick="openUserPopup('${u.uid}')">
+      window.toggleLikePost = async function(postId) {
+        if (!appState.user) return;
+        const post = appState.posts.find((x) => x.id === postId);
+        if (!post) return;
+        const likes = [...(post.likes || [])];
+        const idx = likes.indexOf(appState.user.uid);
+        if (idx >= 0) likes.splice(idx, 1);
+        else likes.push(appState.user.uid);
+        post.likes = likes;
+        writeJson(POSTS_KEY, appState.posts);
+        renderHomeFeed();
+      };
+
+      window.findByPhoneNumber = function() {
+        const q = document.getElementById("findByPhoneInput").value.trim().replace(/\s+/g, "");
+        if (!q) return showToast("Enter phone number");
+        const found = appState.users.find((u) => u.uid !== appState.user?.uid && (u.phone || "").replace(/\s+/g, "").includes(q));
+        if (!found) return showToast("No registered user with that number");
+        openChatRoom(found.uid);
+      };
+
+      function renderChatsTab() {
+        const container = document.getElementById("chatThreadsList");
+        if (!container || !appState.user) return;
+        const friends = appState.users.filter((u) => u.uid !== appState.user.uid && isFriend(u.uid));
+        if (!friends.length) {
+          container.innerHTML = `<div class="post-card" style="color:var(--text-muted); font-size:13px;">Add friends in Friends tab or search by registered number above.</div>`;
+          return;
+        }
+        container.innerHTML = friends.map((u) => `
+          <div class="chat-list-item" onclick="openChatRoom('${u.uid}')">
+            <div class="user-row">
               ${renderAvatarHtml(u, "mini-avatar")}
               <div>
                 <div style="font-weight:700;">${escapeHtml(u.name)}</div>
-                <div style="font-size:11px; color:var(--text-muted);">${alreadyFriend && u.phone ? escapeHtml(u.phone) : "🔒 Number hidden"}</div>
+                <div style="font-size:12px; color:var(--text-muted);">${u.online && !u.privacy?.hideLastSeen ? "🟢 Online" : escapeHtml(formatLastSeen(u))}</div>
               </div>
             </div>
-            <div>
-              ${alreadyFriend ? `<button class="btn-secondary" onclick="openChatRoom('${u.uid}')">Chat</button>` : `<button class="btn-primary" style="width:auto; padding:8px 12px;" onclick="sendFriendRequest('${u.uid}')">${sent ? "Requested" : "+ Add"}</button>`}
-            </div>
+            <span style="font-size:12px; color:var(--text-muted);">Open →</span>
           </div>
-        `;
-      }).join("");
-    }
+        `).join("");
+      }
 
-    window.sendFriendRequest = async function(targetUid) {
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      const meRef = doc(db, "users", state.user.uid);
-      const themRef = doc(db, "users", targetUid);
-      const out = Array.from(new Set([...(state.profile?.outgoingRequests || []), targetUid]));
-      const themSnap = await getDoc(themRef);
-      const inc = Array.from(new Set([...(themSnap.data()?.incomingRequests || []), state.user.uid]));
-      await updateDoc(meRef, { outgoingRequests: out });
-      await updateDoc(themRef, { incomingRequests: inc });
-      showToast("Friend request sent");
-    };
-
-    window.acceptFriendRequest = async function(fromUid) {
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      const meRef = doc(db, "users", state.user.uid);
-      const fromRef = doc(db, "users", fromUid);
-      const myFriends = Array.from(new Set([...(state.profile?.friends || []), fromUid]));
-      const myInc = (state.profile?.incomingRequests || []).filter((id) => id !== fromUid);
-      const fromSnap = await getDoc(fromRef);
-      const theirFriends = Array.from(new Set([...(fromSnap.data()?.friends || []), state.user.uid]));
-      const theirOut = (fromSnap.data()?.outgoingRequests || []).filter((id) => id !== state.user.uid);
-      await updateDoc(meRef, { friends: myFriends, incomingRequests: myInc });
-      await updateDoc(fromRef, { friends: theirFriends, outgoingRequests: theirOut });
-      showToast("Friend request accepted");
-    };
-
-    window.declineFriendRequest = async function(fromUid) {
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      const myInc = (state.profile?.incomingRequests || []).filter((id) => id !== fromUid);
-      await updateDoc(doc(db, "users", state.user.uid), { incomingRequests: myInc });
-      showToast("Request declined");
-    };
-
-    function getChatId(a, b) {
-      return [a, b].sort().join("_");
-    }
-
-    let unsubscribeMessages = null;
-    window.openChatRoom = function(peerUid) {
-      if (!state.user || !peerUid) return;
-      state.activePeerId = peerUid;
-      const room = document.getElementById("chatRoom");
-      room.classList.add("open");
-      applyShieldStateToUi();
-      document.getElementById("disappearBtn").classList.toggle("active", !!state.disappearing);
-      history.pushState({ chatRoom: peerUid }, "");
-      updateActivePeerHeader();
-      const emojiBar = document.getElementById("emojiBar");
-      emojiBar.innerHTML = EMOJIS.map((em) => `<button class="emoji-btn" onclick="insertEmoji('${em}')">${em}</button>`).join("");
-      if (unsubscribeMessages) unsubscribeMessages();
-      const chatId = getChatId(state.user.uid, peerUid);
-      const q = query(collection(db, "chats", chatId, "messages"), orderBy("createdAt", "asc"));
-      unsubscribeMessages = onSnapshot(q, (snap) => {
-        const msgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        renderChatMessages(msgs, chatId);
-      });
-    };
-
-    function updateActivePeerHeader() {
-      if (!state.activePeerId) return;
-      const peer = getUserById(state.activePeerId);
-      document.getElementById("chatPeerName").textContent = peer.name || "User";
-      document.getElementById("chatPeerAvatarWrap").innerHTML = renderAvatarHtml(peer, "mini-avatar");
-      document.getElementById("chatPeerStatus").textContent = peer.online && !peer.privacy?.hideLastSeen ? "🟢 Online" : formatLastSeen(peer);
-    }
-
-    function renderChatMessages(msgs, chatId) {
-      const box = document.getElementById("chatMessages");
-      const now = Date.now();
-      const visibleMsgs = msgs.filter((m) => !m.expiresAt || m.expiresAt > now);
-      let newestUnreadMsg = null;
-      box.innerHTML = visibleMsgs.map((m) => {
-        const mine = m.senderId === state.user.uid;
-        if (!mine && !m.read) {
-          newestUnreadMsg = m;
-          if (!state.markedReadMsgIds.has(m.id)) {
-            state.markedReadMsgIds.add(m.id);
-            updateDoc(doc(db, "chats", chatId, "messages", m.id), { read: true }).catch(() => {});
+      function renderFriendsTab() {
+        const q = (document.getElementById("searchFriendsInput")?.value || "").toLowerCase().trim();
+        if (!appState.user) return;
+        const incoming = appState.profile?.incomingRequests || [];
+        const reqBox = document.getElementById("friendRequestsList");
+        if (reqBox) {
+          if (!incoming.length) {
+            reqBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">No pending requests</div>`;
+          } else {
+            reqBox.innerHTML = incoming.map((uid) => {
+              const u = getUserById(uid);
+              return `
+                <div class="chat-list-item">
+                  <div class="user-row">
+                    ${renderAvatarHtml(u, "mini-avatar")}
+                    <div>
+                      <div style="font-weight:700;">${escapeHtml(u.name)}</div>
+                      <div style="font-size:11px; color:var(--text-muted);">Number hidden until accepted</div>
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn-primary" style="width:auto; padding:7px 12px;" onclick="acceptFriendRequest('${uid}')">Accept</button>
+                    <button class="btn-secondary" onclick="declineFriendRequest('${uid}')">Decline</button>
+                  </div>
+                </div>
+              `;
+            }).join("");
           }
         }
-        let content = "";
-        if (m.mediaType === "image" && m.mediaData) {
-          content += `<img src="${m.mediaData}" style="max-width:210px; border-radius:10px; display:block; margin-bottom:4px;" />`;
-        } else if (m.mediaType === "video" && m.mediaData) {
-          content += `<video src="${m.mediaData}" controls style="max-width:220px; border-radius:10px; display:block; margin-bottom:4px;"></video>`;
-        } else if (m.mediaType === "audio" && m.mediaData) {
-          content += `<audio src="${m.mediaData}" controls style="max-width:210px; display:block; margin-bottom:4px;"></audio>`;
+        const sugBox = document.getElementById("suggestedFriendsList");
+        if (!sugBox) return;
+        const others = appState.users.filter((u) => u.uid !== appState.user.uid && (!q || (u.name || "").toLowerCase().includes(q)));
+        if (!others.length) {
+          sugBox.innerHTML = `<div class="post-card" style="color:var(--text-muted); font-size:13px;">No other users found yet.</div>`;
+          return;
         }
-        if (m.text) content += `<div>${escapeHtml(m.text)}</div>`;
-        const timeStr = new Date(m.createdAt || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        const tick = mine ? (m.read ? " ✓✓" : " ✓") : "";
-        return `
-          <div class="msg-bubble ${mine ? "msg-out" : "msg-in"}">
-            ${content}
-            <div style="font-size:10px; opacity:0.75; margin-top:4px; text-align:right;">${timeStr}${tick}</div>
-          </div>
-        `;
-      }).join("");
-      if (newestUnreadMsg && !state.notifiedMsgIds.has(newestUnreadMsg.id)) {
-        state.notifiedMsgIds.add(newestUnreadMsg.id);
-        const sender = getUserById(newestUnreadMsg.senderId);
-        triggerDeviceAlert("beep", `MK CHAT • ${sender.name}`, newestUnreadMsg.text || "Sent media");
+        sugBox.innerHTML = others.map((u) => {
+          const alreadyFriend = isFriend(u.uid);
+          const sent = (appState.profile?.outgoingRequests || []).includes(u.uid);
+          return `
+            <div class="chat-list-item">
+              <div class="user-row" onclick="openUserPopup('${u.uid}')">
+                ${renderAvatarHtml(u, "mini-avatar")}
+                <div>
+                  <div style="font-weight:700;">${escapeHtml(u.name)}</div>
+                  <div style="font-size:11px; color:var(--text-muted);">${alreadyFriend && u.phone ? escapeHtml(u.phone) : "🔒 Number hidden"}</div>
+                </div>
+              </div>
+              <div>
+                ${alreadyFriend ? `<button class="btn-secondary" onclick="openChatRoom('${u.uid}')">Chat</button>` : `<button class="btn-primary" style="width:auto; padding:8px 12px;" onclick="sendFriendRequest('${u.uid}')">${sent ? "Requested" : "+ Add"}</button>`}
+              </div>
+            </div>
+          `;
+        }).join("");
       }
-      box.scrollTop = box.scrollHeight;
-    }
 
-    window.closeChatRoom = function(pop = true) {
-      document.getElementById("chatRoom").classList.remove("open");
-      state.activePeerId = null;
-      if (unsubscribeMessages) {
-        unsubscribeMessages();
-        unsubscribeMessages = null;
+      window.sendFriendRequest = async function(targetUid) {
+        if (!appState.user || !appState.profile) return;
+        appState.profile.outgoingRequests = Array.from(new Set([...(appState.profile.outgoingRequests || []), targetUid]));
+        writeJson(SESSION_KEY, appState.profile);
+        showToast("Friend request sent");
+        renderFriendsTab();
+      };
+
+      window.acceptFriendRequest = async function(fromUid) {
+        if (!appState.user || !appState.profile) return;
+        appState.profile.friends = Array.from(new Set([...(appState.profile.friends || []), fromUid]));
+        appState.profile.incomingRequests = (appState.profile.incomingRequests || []).filter((id) => id !== fromUid);
+        writeJson(SESSION_KEY, appState.profile);
+        showToast("Friend request accepted");
+        renderAllScreens();
+      };
+
+      window.declineFriendRequest = async function(fromUid) {
+        if (!appState.user || !appState.profile) return;
+        appState.profile.incomingRequests = (appState.profile.incomingRequests || []).filter((id) => id !== fromUid);
+        writeJson(SESSION_KEY, appState.profile);
+        showToast("Request declined");
+        renderFriendsTab();
+      };
+
+      function getChatId(a, b) {
+        return [a, b].sort().join("_");
       }
-      if (pop && history.state?.chatRoom) history.back();
-    };
 
-    async function sendMessageToPeer(peerUid, text, mediaData = "", mediaType = "") {
-      if (!state.user || !peerUid) return;
-      if (!checkFirestoreDataSize(mediaData, "Attachment")) return;
-      const chatId = getChatId(state.user.uid, peerUid);
-      const now = Date.now();
-      await addDoc(collection(db, "chats", chatId, "messages"), {
-        senderId: state.user.uid,
-        receiverId: peerUid,
-        text,
-        mediaData,
-        mediaType,
-        read: false,
-        expiresAt: state.disappearing ? now + 60 * 60 * 1000 : null,
-        createdAt: now,
-        ts: serverTimestamp()
-      });
-      triggerDeviceAlert("beep", "MK CHAT", "Message sent");
-    }
+      window.openChatRoom = function(peerUid) {
+        if (!appState.user || !peerUid) return;
+        appState.activePeerId = peerUid;
+        const room = document.getElementById("chatRoom");
+        room.classList.add("open");
+        applyShieldStateToUi();
+        document.getElementById("disappearBtn").classList.toggle("active", !!appState.disappearing);
+        try { history.pushState({ chatRoom: peerUid }, ""); } catch (_) {}
+        updateActivePeerHeader();
+        document.getElementById("emojiBar").innerHTML = EMOJIS.map((em) => `<button class="emoji-btn" onclick="insertEmoji('${em}')">${em}</button>`).join("");
+        const chatId = getChatId(appState.user.uid, peerUid);
+        renderLocalChatMessages(chatId);
+      };
 
-    window.sendTextMessage = async function() {
-      const inp = document.getElementById("chatInput");
-      const txt = inp.value.trim();
-      if (!txt || !state.activePeerId) return;
-      inp.value = "";
-      inp.style.height = "42px";
-      await sendMessageToPeer(state.activePeerId, txt);
-    };
-
-    window.handleChatFile = async function(input) {
-      if (!input.files || !input.files[0] || !state.activePeerId) return;
-      const f = input.files[0];
-      let dataUrl = await fileToDataUrl(f);
-      const mType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
-      if (mType === "image") {
-        dataUrl = await compressImageDataUrl(dataUrl);
+      function renderLocalChatMessages(chatId) {
+        const box = document.getElementById("chatMessages");
+        if (!box) return;
+        const now = Date.now();
+        const msgs = (appState.chats[chatId] || []).filter((m) => !m.expiresAt || m.expiresAt > now);
+        box.innerHTML = msgs.map((m) => {
+          const mine = m.senderId === appState.user.uid;
+          let content = "";
+          if (m.mediaType === "image" && m.mediaData) content += `<img src="${m.mediaData}" style="max-width:210px; border-radius:10px; display:block; margin-bottom:4px;" />`;
+          else if (m.mediaType === "video" && m.mediaData) content += `<video src="${m.mediaData}" controls style="max-width:220px; border-radius:10px; display:block; margin-bottom:4px;"></video>`;
+          else if (m.mediaType === "audio" && m.mediaData) content += `<audio src="${m.mediaData}" controls style="max-width:210px; display:block; margin-bottom:4px;"></audio>`;
+          if (m.text) content += `<div>${escapeHtml(m.text)}</div>`;
+          const timeStr = new Date(m.createdAt || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          return `<div class="msg-bubble ${mine ? "msg-out" : "msg-in"}">${content}<div style="font-size:10px; opacity:0.75; margin-top:4px; text-align:right;">${timeStr}</div></div>`;
+        }).join("");
+        box.scrollTop = box.scrollHeight;
       }
-      input.value = "";
-      if (!checkFirestoreDataSize(dataUrl, "File")) return;
-      await sendMessageToPeer(state.activePeerId, f.name, dataUrl, mType);
-    };
 
-    window.toggleVoiceNote = async function() {
-      if (!state.activePeerId) return;
-      const btn = document.getElementById("voiceBtn");
-      if (!state.voiceRecorder || state.voiceRecorder.state === "inactive") {
+      function updateActivePeerHeader() {
+        if (!appState.activePeerId) return;
+        const peer = getUserById(appState.activePeerId);
+        document.getElementById("chatPeerName").textContent = peer.name || "User";
+        document.getElementById("chatPeerAvatarWrap").innerHTML = renderAvatarHtml(peer, "mini-avatar");
+        document.getElementById("chatPeerStatus").textContent = peer.online && !peer.privacy?.hideLastSeen ? "🟢 Online" : formatLastSeen(peer);
+      }
+
+      window.closeChatRoom = function(pop = true) {
+        document.getElementById("chatRoom").classList.remove("open");
+        appState.activePeerId = null;
+        if (pop && history.state && history.state.chatRoom) history.back();
+      };
+
+      async function sendMessageToPeer(peerUid, text, mediaData = "", mediaType = "") {
+        if (!appState.user || !peerUid) return;
+        if (!checkFirestoreDataSize(mediaData, "Attachment")) return;
+        const chatId = getChatId(appState.user.uid, peerUid);
+        const now = Date.now();
+        const msg = {
+          id: "msg_" + now,
+          senderId: appState.user.uid,
+          receiverId: peerUid,
+          text,
+          mediaData,
+          mediaType,
+          read: false,
+          expiresAt: appState.disappearing ? now + 60 * 60 * 1000 : null,
+          createdAt: now
+        };
+        if (!appState.chats[chatId]) appState.chats[chatId] = [];
+        appState.chats[chatId].push(msg);
+        writeJson(CHATS_KEY, appState.chats);
+        renderLocalChatMessages(chatId);
+        triggerDeviceAlert("beep", "MK CHAT", "Message sent");
+      }
+
+      window.sendTextMessage = async function() {
+        const inp = document.getElementById("chatInput");
+        const txt = inp.value.trim();
+        if (!txt || !appState.activePeerId) return;
+        inp.value = "";
+        inp.style.height = "42px";
+        await sendMessageToPeer(appState.activePeerId, txt);
+      };
+
+      window.handleChatFile = async function(input) {
+        if (!input.files || !input.files[0] || !appState.activePeerId) return;
+        const f = input.files[0];
+        let dataUrl = await fileToDataUrl(f);
+        const mType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
+        if (mType === "image") dataUrl = await compressImageDataUrl(dataUrl);
+        input.value = "";
+        if (!checkFirestoreDataSize(dataUrl, "File")) return;
+        await sendMessageToPeer(appState.activePeerId, f.name, dataUrl, mType);
+      };
+
+      window.toggleVoiceNote = async function() {
+        if (!appState.activePeerId) return;
+        const btn = document.getElementById("voiceBtn");
+        if (!appState.voiceRecorder || appState.voiceRecorder.state === "inactive") {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            appState.voiceChunks = [];
+            appState.voiceRecorder = new MediaRecorder(stream);
+            appState.voiceRecorder.ondataavailable = (e) => {
+              if (e.data && e.data.size > 0) appState.voiceChunks.push(e.data);
+            };
+            appState.voiceRecorder.onstop = async () => {
+              stream.getTracks().forEach((t) => t.stop());
+              const blob = new Blob(appState.voiceChunks, { type: "audio/webm" });
+              const reader = new FileReader();
+              reader.onload = async () => {
+                if (!checkFirestoreDataSize(reader.result, "Voice note")) return;
+                await sendMessageToPeer(appState.activePeerId, "Voice Note", reader.result, "audio");
+              };
+              reader.readAsDataURL(blob);
+            };
+            appState.voiceRecorder.start();
+            btn.classList.add("active");
+            showToast("Recording voice... tap again to send");
+          } catch (_) {
+            showToast("Microphone permission required");
+          }
+        } else {
+          appState.voiceRecorder.stop();
+          btn.classList.remove("active");
+        }
+      };
+
+      window.toggleEmojiBar = function() {
+        document.getElementById("emojiBar").classList.toggle("open");
+      };
+
+      window.insertEmoji = function(em) {
+        const inp = document.getElementById("chatInput");
+        inp.value += em;
+        autoGrowTextarea(inp);
+      };
+
+      window.autoGrowTextarea = function(el) {
+        el.style.height = "42px";
+        el.style.height = Math.min(el.scrollHeight, 130) + "px";
+      };
+
+      window.togglePrivacyShield = function() {
+        appState.privacyShield = !appState.privacyShield;
+        appState.peekActive = false;
+        applyShieldStateToUi();
+        showToast(appState.privacyShield ? "Anti-Peep Privacy Shield ON" : "Privacy Shield OFF");
+      };
+
+      window.togglePeekShield = function() {
+        appState.peekActive = !appState.peekActive;
+        document.getElementById("chatRoom").classList.toggle("peek-active", appState.peekActive);
+      };
+
+      window.toggleDisappearing = function() {
+        appState.disappearing = !appState.disappearing;
+        document.getElementById("disappearBtn").classList.toggle("active", appState.disappearing);
+        showToast(appState.disappearing ? "Disappearing messages (1h) ON" : "Disappearing messages OFF");
+      };
+
+      window.startCall = function(type) {
+        const peer = getUserById(appState.activePeerId);
+        triggerDeviceAlert("ring", `Incoming/Outgoing ${type} call`, `Calling ${peer.name}...`);
+        showToast(`Ringing ${peer.name} (${type} call)...`);
+      };
+
+      async function startCameraStream() {
+        if (appState.cameraStream) {
+          appState.cameraStream.getTracks().forEach((t) => t.stop());
+        }
+        appState.cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: appState.cameraFacing },
+          audio: true
+        });
+        const vid = document.getElementById("cameraVideo");
+        vid.srcObject = appState.cameraStream;
+        const activeObj = FILTERS.find((x) => x.id === appState.activeFilter) || FILTERS[0];
+        vid.style.filter = activeObj.css;
+        document.getElementById("activeFilterLabel").textContent = `Auto Filter: ${activeObj.label}`;
+      }
+
+      window.openCameraModal = async function(target = "post") {
+        appState.cameraTarget = target;
+        if (!appState.activeFilter) appState.activeFilter = "neon";
+        document.getElementById("cameraModal").classList.add("open");
+        try { history.pushState({ modal: "camera" }, ""); } catch (_) {}
+        document.getElementById("filterStrip").innerHTML = FILTERS.map((f) =>
+          `<button class="filter-chip ${appState.activeFilter === f.id ? "active" : ""}" onclick="selectCameraFilter('${f.id}', '${f.css}')">${escapeHtml(f.label)}</button>`
+        ).join("");
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          state.voiceChunks = [];
-          state.voiceRecorder = new MediaRecorder(stream);
-          state.voiceRecorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) state.voiceChunks.push(e.data);
+          await startCameraStream();
+        } catch (_) {
+          showToast("Allow camera permission or use Upload button");
+        }
+      };
+
+      window.switchCameraFacing = async function() {
+        appState.cameraFacing = appState.cameraFacing === "user" ? "environment" : "user";
+        try {
+          await startCameraStream();
+          showToast(appState.cameraFacing === "user" ? "Front camera" : "Back camera");
+        } catch (_) {
+          showToast("Could not switch camera");
+        }
+      };
+
+      window.selectCameraFilter = function(id, css) {
+        appState.activeFilter = id;
+        const obj = FILTERS.find((x) => x.id === id) || FILTERS[0];
+        document.getElementById("cameraVideo").style.filter = css;
+        document.getElementById("activeFilterLabel").textContent = `Filter: ${obj.label}`;
+        document.querySelectorAll(".filter-chip").forEach((c) => c.classList.toggle("active", c.textContent === obj.label));
+      };
+
+      window.uploadFromCameraGallery = function() {
+        document.getElementById("cameraGalleryInput").click();
+      };
+
+      window.handleCameraGalleryPick = async function(input) {
+        if (!input.files || !input.files[0]) return;
+        const f = input.files[0];
+        let dataUrl = await fileToDataUrl(f);
+        const mType = f.type.startsWith("video") ? "video" : "image";
+        if (mType === "image") dataUrl = await compressImageDataUrl(dataUrl);
+        input.value = "";
+        if (!checkFirestoreDataSize(dataUrl, "Media")) return;
+        if (appState.cameraTarget === "chat" && appState.activePeerId) {
+          await sendMessageToPeer(appState.activePeerId, f.name, dataUrl, mType);
+          showToast("Uploaded media to chat");
+        } else {
+          appState.pendingCameraMedia = dataUrl;
+          appState.pendingCameraType = mType;
+          openScreen("create");
+          renderCreatePreview();
+          showToast("Media uploaded to Create tab");
+        }
+        closeCameraModal();
+      };
+
+      window.captureCameraPhoto = async function() {
+        const vid = document.getElementById("cameraVideo");
+        const rawW = vid.videoWidth || 720;
+        const rawH = vid.videoHeight || 1280;
+        const maxDim = 900;
+        let width = rawW, height = rawH;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) { height = Math.round((height * maxDim) / width); width = maxDim; }
+          else { width = Math.round((width * maxDim) / height); height = maxDim; }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        const filterObj = FILTERS.find((x) => x.id === appState.activeFilter);
+        if (filterObj && filterObj.css !== "none") ctx.filter = filterObj.css;
+        ctx.drawImage(vid, 0, 0, width, height);
+        const stamped = await applyWatermarkToImage(canvas.toDataURL("image/jpeg", 0.85), "MK CHAT");
+        if (!checkFirestoreDataSize(stamped, "Photo")) return;
+        if (appState.cameraTarget === "chat" && appState.activePeerId) {
+          await sendMessageToPeer(appState.activePeerId, "Camera photo", stamped, "image");
+          showToast("Sent filtered photo");
+        } else {
+          appState.pendingCameraMedia = stamped;
+          appState.pendingCameraType = "image";
+          openScreen("create");
+          renderCreatePreview();
+          showToast("Photo ready in Create tab");
+        }
+        closeCameraModal();
+      };
+
+      window.toggleCameraRecording = function() {
+        const btn = document.getElementById("recordVideoBtn");
+        if (!appState.cameraStream) return;
+        if (!appState.mediaRecorder || appState.mediaRecorder.state === "inactive") {
+          appState.recordedChunks = [];
+          appState.mediaRecorder = new MediaRecorder(appState.cameraStream);
+          appState.mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) appState.recordedChunks.push(e.data);
           };
-          state.voiceRecorder.onstop = async () => {
-            stream.getTracks().forEach((t) => t.stop());
-            const blob = new Blob(state.voiceChunks, { type: "audio/webm" });
+          appState.mediaRecorder.onstop = () => {
+            const blob = new Blob(appState.recordedChunks, { type: "video/webm" });
             const reader = new FileReader();
             reader.onload = async () => {
-              if (!checkFirestoreDataSize(reader.result, "Voice note")) return;
-              await sendMessageToPeer(state.activePeerId, "Voice Note", reader.result, "audio");
+              if (!checkFirestoreDataSize(reader.result, "Video")) { closeCameraModal(); return; }
+              if (appState.cameraTarget === "chat" && appState.activePeerId) {
+                await sendMessageToPeer(appState.activePeerId, "Recorded video", reader.result, "video");
+              } else {
+                appState.pendingCameraMedia = reader.result;
+                appState.pendingCameraType = "video";
+                openScreen("create");
+                renderCreatePreview();
+              }
+              closeCameraModal();
             };
             reader.readAsDataURL(blob);
           };
-          state.voiceRecorder.start();
-          btn.classList.add("active");
-          showToast("Recording voice... tap again to send");
-        } catch (_) {
-          showToast("Microphone permission required");
-        }
-      } else {
-        state.voiceRecorder.stop();
-        btn.classList.remove("active");
-      }
-    };
-
-    window.toggleEmojiBar = function() {
-      document.getElementById("emojiBar").classList.toggle("open");
-    };
-
-    window.insertEmoji = function(em) {
-      const inp = document.getElementById("chatInput");
-      inp.value += em;
-      autoGrowTextarea(inp);
-    };
-
-    window.autoGrowTextarea = function(el) {
-      el.style.height = "42px";
-      el.style.height = Math.min(el.scrollHeight, 130) + "px";
-    };
-
-    window.togglePrivacyShield = function() {
-      state.privacyShield = !state.privacyShield;
-      state.peekActive = false;
-      applyShieldStateToUi();
-      showToast(state.privacyShield ? "Anti-Peep Privacy Shield ON" : "Privacy Shield OFF");
-    };
-
-    window.togglePeekShield = function() {
-      state.peekActive = !state.peekActive;
-      document.getElementById("chatRoom").classList.toggle("peek-active", state.peekActive);
-    };
-
-    window.toggleDisappearing = function() {
-      state.disappearing = !state.disappearing;
-      document.getElementById("disappearBtn").classList.toggle("active", state.disappearing);
-      showToast(state.disappearing ? "Disappearing messages (1h) ON" : "Disappearing messages OFF");
-    };
-
-    window.startCall = function(type) {
-      const peer = getUserById(state.activePeerId);
-      triggerDeviceAlert("ring", `Incoming/Outgoing ${type} call`, `Calling ${peer.name}...`);
-      showToast(`Ringing ${peer.name} (${type} call)...`);
-    };
-
-    async function startCameraStream() {
-      if (state.cameraStream) {
-        state.cameraStream.getTracks().forEach((t) => t.stop());
-      }
-      state.cameraStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: state.cameraFacing },
-        audio: true
-      });
-      const vid = document.getElementById("cameraVideo");
-      vid.srcObject = state.cameraStream;
-      const activeObj = FILTERS.find((x) => x.id === state.activeFilter) || FILTERS[0];
-      vid.style.filter = activeObj.css;
-      document.getElementById("activeFilterLabel").textContent = `Auto Filter: ${activeObj.label}`;
-    }
-
-    window.openCameraModal = async function(target = "post") {
-      state.cameraTarget = target;
-      if (!state.activeFilter) state.activeFilter = "neon";
-      document.getElementById("cameraModal").classList.add("open");
-      history.pushState({ modal: "camera" }, "");
-      const strip = document.getElementById("filterStrip");
-      strip.innerHTML = FILTERS.map((f) =>
-        `<button class="filter-chip ${state.activeFilter === f.id ? "active" : ""}" onclick="selectCameraFilter('${f.id}', '${f.css}')">${escapeHtml(f.label)}</button>`
-      ).join("");
-      try {
-        await startCameraStream();
-      } catch (_) {
-        showToast("Allow camera permission or use Upload button");
-      }
-    };
-
-    window.switchCameraFacing = async function() {
-      state.cameraFacing = state.cameraFacing === "user" ? "environment" : "user";
-      try {
-        await startCameraStream();
-        showToast(state.cameraFacing === "user" ? "Front camera" : "Back camera");
-      } catch (_) {
-        showToast("Could not switch camera");
-      }
-    };
-
-    window.selectCameraFilter = function(id, css) {
-      state.activeFilter = id;
-      const obj = FILTERS.find((x) => x.id === id) || FILTERS[0];
-      document.getElementById("cameraVideo").style.filter = css;
-      document.getElementById("activeFilterLabel").textContent = `Filter: ${obj.label}`;
-      document.querySelectorAll(".filter-chip").forEach((c) => c.classList.toggle("active", c.textContent === obj.label));
-    };
-
-    window.uploadFromCameraGallery = function() {
-      document.getElementById("cameraGalleryInput").click();
-    };
-
-    window.handleCameraGalleryPick = async function(input) {
-      if (!input.files || !input.files[0]) return;
-      const f = input.files[0];
-      let dataUrl = await fileToDataUrl(f);
-      const mType = f.type.startsWith("video") ? "video" : "image";
-      if (mType === "image") {
-        dataUrl = await compressImageDataUrl(dataUrl);
-      }
-      input.value = "";
-      if (!checkFirestoreDataSize(dataUrl, "Media")) return;
-      if (state.cameraTarget === "chat" && state.activePeerId) {
-        await sendMessageToPeer(state.activePeerId, f.name, dataUrl, mType);
-        showToast("Uploaded media to chat");
-      } else {
-        state.pendingCameraMedia = dataUrl;
-        state.pendingCameraType = mType;
-        openScreen("create");
-        renderCreatePreview();
-        showToast("Media uploaded to Create tab");
-      }
-      closeCameraModal();
-    };
-
-    window.captureCameraPhoto = async function() {
-      const vid = document.getElementById("cameraVideo");
-      const rawW = vid.videoWidth || 720;
-      const rawH = vid.videoHeight || 1280;
-      const maxDim = 900;
-      let width = rawW;
-      let height = rawH;
-      if (width > maxDim || height > maxDim) {
-        if (width > height) {
-          height = Math.round((height * maxDim) / width);
-          width = maxDim;
+          appState.mediaRecorder.start();
+          btn.textContent = "⏹ Stop";
+          showToast("Recording video...");
         } else {
-          width = Math.round((width * maxDim) / height);
-          height = maxDim;
+          appState.mediaRecorder.stop();
+          btn.textContent = "🎥 Record Video";
         }
-      }
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      const filterObj = FILTERS.find((x) => x.id === state.activeFilter);
-      if (filterObj && filterObj.css !== "none") ctx.filter = filterObj.css;
-      ctx.drawImage(vid, 0, 0, width, height);
-      const stamped = await applyWatermarkToImage(canvas.toDataURL("image/jpeg", 0.85), "MK CHAT");
-      if (!checkFirestoreDataSize(stamped, "Photo")) return;
-      if (state.cameraTarget === "chat" && state.activePeerId) {
-        await sendMessageToPeer(state.activePeerId, "Camera photo", stamped, "image");
-        showToast("Sent filtered photo");
-      } else {
-        state.pendingCameraMedia = stamped;
-        state.pendingCameraType = "image";
-        openScreen("create");
-        renderCreatePreview();
-        showToast("Photo ready in Create tab");
-      }
-      closeCameraModal();
-    };
+      };
 
-    window.toggleCameraRecording = function() {
-      const btn = document.getElementById("recordVideoBtn");
-      if (!state.cameraStream) return;
-      if (!state.mediaRecorder || state.mediaRecorder.state === "inactive") {
-        state.recordedChunks = [];
-        state.mediaRecorder = new MediaRecorder(state.cameraStream);
-        state.mediaRecorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) state.recordedChunks.push(e.data);
-        };
-        state.mediaRecorder.onstop = () => {
-          const blob = new Blob(state.recordedChunks, { type: "video/webm" });
-          const reader = new FileReader();
-          reader.onload = async () => {
-            if (!checkFirestoreDataSize(reader.result, "Video")) {
-              closeCameraModal();
-              return;
-            }
-            if (state.cameraTarget === "chat" && state.activePeerId) {
-              await sendMessageToPeer(state.activePeerId, "Recorded video", reader.result, "video");
-            } else {
-              state.pendingCameraMedia = reader.result;
-              state.pendingCameraType = "video";
-              openScreen("create");
-              renderCreatePreview();
-            }
-            closeCameraModal();
-          };
-          reader.readAsDataURL(blob);
-        };
-        state.mediaRecorder.start();
-        btn.textContent = "⏹ Stop";
-        showToast("Recording video...");
-      } else {
-        state.mediaRecorder.stop();
-        btn.textContent = "🎥 Record Video";
-      }
-    };
+      window.closeCameraModal = function(pop = true) {
+        if (appState.mediaRecorder && appState.mediaRecorder.state === "recording") {
+          try { appState.mediaRecorder.stop(); } catch (_) {}
+        }
+        if (appState.cameraStream) {
+          appState.cameraStream.getTracks().forEach((t) => t.stop());
+          appState.cameraStream = null;
+        }
+        const btn = document.getElementById("recordVideoBtn");
+        if (btn) btn.textContent = "🎥 Record Video";
+        document.getElementById("cameraModal").classList.remove("open");
+        if (pop && history.state && history.state.modal === "camera") history.back();
+      };
 
-    window.closeCameraModal = function(pop = true) {
-      if (state.mediaRecorder && state.mediaRecorder.state === "recording") {
-        try { state.mediaRecorder.stop(); } catch (_) {}
-      }
-      if (state.cameraStream) {
-        state.cameraStream.getTracks().forEach((t) => t.stop());
-        state.cameraStream = null;
-      }
-      const btn = document.getElementById("recordVideoBtn");
-      if (btn) btn.textContent = "🎥 Record Video";
-      document.getElementById("cameraModal").classList.remove("open");
-      if (pop && history.state?.modal === "camera") history.back();
-    };
-
-    window.openUserPopup = function(uid) {
-      if (!uid) return;
-      const u = getUserById(uid);
-      const hasStatus = userHasActiveStatus(uid);
-      const canViewPic = canSeeUserPhoto(u);
-      document.getElementById("userPopupContent").innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <div class="user-row">
-            ${renderAvatarHtml(u, "mini-avatar", "", { showPlus: true })}
-            <h4>${escapeHtml(u.name)}</h4>
+      window.openUserPopup = function(uid) {
+        if (!uid) return;
+        const u = getUserById(uid);
+        const hasStatus = userHasActiveStatus(uid);
+        const canViewPic = canSeeUserPhoto(u);
+        document.getElementById("userPopupContent").innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <div class="user-row">
+              ${renderAvatarHtml(u, "mini-avatar", "", { showPlus: true })}
+              <h4>${escapeHtml(u.name)}</h4>
+            </div>
+            <button class="btn-secondary" onclick="closeUserPopup()">✕</button>
           </div>
-          <button class="btn-secondary" onclick="closeUserPopup()">✕</button>
-        </div>
-        <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">${escapeHtml(u.bio || "")}</p>
-        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${isFriend(uid) && u.phone ? escapeHtml(u.phone) : "🔒 Hidden until friend"}</p>
-        <div style="display:flex; flex-direction:column; gap:8px;">
-          ${uid !== state.user?.uid ? `<button class="btn-primary" onclick="closeUserPopup(); openChatRoom('${uid}')">Message</button>` : ""}
-          ${canViewPic ? `<button class="btn-secondary" onclick="closeUserPopup(); openFullProfilePhoto('${uid}')">🖼️ View Profile Photo</button>` : ""}
-          ${hasStatus ? `<button class="btn-secondary" onclick="closeUserPopup(); openStatusForUser('${uid}')">⭕ View Status</button>` : ""}
-        </div>
-      `;
-      document.getElementById("userPopupModal").classList.add("open");
-      history.pushState({ modal: "userPopup" }, "");
-    };
-
-    window.closeUserPopup = function(pop = true) {
-      document.getElementById("userPopupModal").classList.remove("open");
-      if (pop && history.state?.modal === "userPopup") history.back();
-    };
-
-    function renderProfileTab() {
-      const p = state.profile || {};
-      const activeAvatar = state.pendingProfilePhoto || p.photoURL || "";
-      const previewUser = Object.assign({}, p, { photoURL: activeAvatar });
-      document.getElementById("profileCard").innerHTML = `
-        <div class="user-row" style="margin-bottom:12px;">
-          ${renderAvatarHtml(previewUser, "mini-avatar", "width:60px; height:60px; font-size:22px;", { showPlus: true })}
-          <div>
-            <div style="font-weight:800; font-size:17px;">${escapeHtml(p.name || "MK Member")}</div>
-            <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(p.phone || p.email || "")}</div>
+          <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">${escapeHtml(u.bio || "")}</p>
+          <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${isFriend(uid) && u.phone ? escapeHtml(u.phone) : "🔒 Hidden until friend"}</p>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${uid !== appState.user?.uid ? `<button class="btn-primary" onclick="closeUserPopup(); openChatRoom('${uid}')">Message</button>` : ""}
+            ${canViewPic ? `<button class="btn-secondary" onclick="closeUserPopup(); openFullProfilePhoto('${uid}')">🖼️ View Profile Photo</button>` : ""}
+            ${hasStatus ? `<button class="btn-secondary" onclick="closeUserPopup(); openStatusForUser('${uid}')">⭕ View Status</button>` : ""}
           </div>
-        </div>
-        <div class="field-group">
-          <label class="field-label">Profile Picture</label>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <input id="profilePhotoInput" type="file" accept="image/*" class="input-box" style="padding:8px;" onchange="handleProfilePhotoPick(this)" />
-            <button class="btn-secondary" type="button" onclick="saveProfilePhoto()">Save Photo</button>
-          </div>
-        </div>
-        <div class="field-group">
-          <label class="field-label">Bio / About</label>
-          <textarea id="editBioInput" class="textarea-box" rows="2">${escapeHtml(p.bio || "")}</textarea>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <button class="btn-primary" onclick="saveProfileBio()">Save Bio</button>
-          <button class="btn-secondary" onclick="logoutUser()">Sign Out</button>
-        </div>
-      `;
-    }
+        `;
+        document.getElementById("userPopupModal").classList.add("open");
+        try { history.pushState({ modal: "userPopup" }, ""); } catch (_) {}
+      };
 
-    window.handleProfilePhotoPick = async function(input) {
-      if (!input.files || !input.files[0]) return;
-      let dataUrl = await fileToDataUrl(input.files[0]);
-      dataUrl = await compressImageDataUrl(dataUrl, 480, 0.8);
-      if (!checkFirestoreDataSize(dataUrl, "Profile photo")) {
-        input.value = "";
-        return;
+      window.closeUserPopup = function(pop = true) {
+        document.getElementById("userPopupModal").classList.remove("open");
+        if (pop && history.state && history.state.modal === "userPopup") history.back();
+      };
+
+      function renderProfileTab() {
+        const card = document.getElementById("profileCard");
+        if (!card) return;
+        const p = appState.profile || readJson(SESSION_KEY, null) || {};
+        const activeAvatar = appState.pendingProfilePhoto || p.photoURL || "";
+        const previewUser = Object.assign({}, p, { photoURL: activeAvatar });
+        card.innerHTML = `
+          <div class="user-row" style="margin-bottom:12px;">
+            ${renderAvatarHtml(previewUser, "mini-avatar", "width:60px; height:60px; font-size:22px;", { showPlus: true })}
+            <div>
+              <div style="font-weight:800; font-size:17px;">${escapeHtml(p.name || "MK Member")}</div>
+              <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(p.phone || p.email || "")}</div>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Profile Picture</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input id="profilePhotoInput" type="file" accept="image/*" class="input-box" style="padding:8px;" onchange="handleProfilePhotoPick(this)" />
+              <button class="btn-secondary" type="button" onclick="saveProfilePhoto()">Save Photo</button>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Bio / About</label>
+            <textarea id="editBioInput" class="textarea-box" rows="2">${escapeHtml(p.bio || "")}</textarea>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-primary" onclick="saveProfileBio()">Save Bio</button>
+            <button class="btn-secondary" onclick="logoutUser()">Sign Out</button>
+          </div>
+        `;
+        const pLang = document.getElementById("profileLanguageSelect");
+        if (pLang) pLang.value = getLang();
       }
-      state.pendingProfilePhoto = dataUrl;
-      renderProfileTab();
-    };
 
-    window.saveProfilePhoto = async function() {
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      if (!state.pendingProfilePhoto) return showToast("Choose a profile photo first");
-      try {
-        await updateDoc(doc(db, "users", state.user.uid), { photoURL: state.pendingProfilePhoto });
-        if (state.profile) state.profile.photoURL = state.pendingProfilePhoto;
-        state.pendingProfilePhoto = "";
-        showToast("Profile picture saved");
+      window.handleProfilePhotoPick = async function(input) {
+        if (!input.files || !input.files[0]) return;
+        let dataUrl = await fileToDataUrl(input.files[0]);
+        dataUrl = await compressImageDataUrl(dataUrl, 480, 0.8);
+        if (!checkFirestoreDataSize(dataUrl, "Profile photo")) {
+          input.value = "";
+          return;
+        }
+        appState.pendingProfilePhoto = dataUrl;
         renderProfileTab();
-        renderStatusStrip();
-        renderHomeFeed();
-        renderChatsTab();
-        renderFriendsTab();
-      } catch (err) {
-        showToast(err.message || "Could not save photo");
-      }
-    };
+      };
 
-    window.saveProfileBio = async function() {
-      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
-      const bio = document.getElementById("editBioInput").value.trim();
-      try {
-        await updateDoc(doc(db, "users", state.user.uid), { bio });
-        if (state.profile) state.profile.bio = bio;
+      window.saveProfilePhoto = async function() {
+        if (!appState.pendingProfilePhoto) return showToast("Choose a profile photo first");
+        if (appState.profile) appState.profile.photoURL = appState.pendingProfilePhoto;
+        if (appState.user) appState.user.photoURL = appState.pendingProfilePhoto;
+        const cached = readJson(SESSION_KEY, null);
+        if (cached) {
+          cached.photoURL = appState.pendingProfilePhoto;
+          writeJson(SESSION_KEY, cached);
+        }
+        appState.pendingProfilePhoto = "";
+        syncCurrentUserToDirectory();
+        if (typeof window.__mkFirebaseUpdateUser === "function" && appState.user && !appState.user.uid.startsWith("mk_")) {
+          window.__mkFirebaseUpdateUser(appState.user.uid, { photoURL: cached.photoURL });
+        }
+        showToast("Profile picture saved");
+        renderAllScreens();
+      };
+
+      window.saveProfileBio = async function() {
+        const bio = document.getElementById("editBioInput").value.trim();
+        if (appState.profile) appState.profile.bio = bio;
+        const cached = readJson(SESSION_KEY, null);
+        if (cached) {
+          cached.bio = bio;
+          writeJson(SESSION_KEY, cached);
+        }
+        syncCurrentUserToDirectory();
+        if (typeof window.__mkFirebaseUpdateUser === "function" && appState.user && !appState.user.uid.startsWith("mk_")) {
+          window.__mkFirebaseUpdateUser(appState.user.uid, { bio });
+        }
         showToast("Bio updated");
-      } catch (err) {
-        showToast(err.message || "Could not update bio");
-      }
-    };
+      };
 
-    window.logoutUser = async function() {
-      if (state.user) {
-        await updateDoc(doc(db, "users", state.user.uid), { online: false, lastSeen: Date.now() }).catch(() => {});
+      window.logoutUser = async function() {
+        try {
+          localStorage.removeItem(SESSION_KEY);
+          localStorage.removeItem("mk_chat_registered");
+          localStorage.setItem("mk_chat_logged_out", "1");
+        } catch (_) {}
+        appState.user = null;
+        appState.profile = null;
+        if (typeof window.__mkFirebaseSignOut === "function") {
+          window.__mkFirebaseSignOut();
+        }
+        document.getElementById("mainApp").style.display = "none";
+        document.getElementById("authScreen").style.display = "block";
+      };
+
+      function renderAllScreens() {
+        try { renderStatusStrip(); } catch (_) {}
+        try { renderHomeFeed(); } catch (_) {}
+        try { renderChatsTab(); } catch (_) {}
+        try { renderFriendsTab(); } catch (_) {}
+        try { renderProfileTab(); } catch (_) {}
       }
-      clearCachedSession();
-      localStorage.removeItem("mk_chat_registered");
-      localStorage.setItem("mk_chat_logged_out", "1");
-      state.listenersStarted = false;
-      await signOut(auth).catch(() => {});
-      state.user = null;
-      state.profile = null;
-      document.getElementById("mainApp").style.display = "none";
-      document.getElementById("authScreen").style.display = "block";
-    };
+      window.__mkRenderAll = renderAllScreens;
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", function() {
+          restoreSessionOnRefresh();
+          renderAllScreens();
+        });
+      } else {
+        restoreSessionOnRefresh();
+        renderAllScreens();
+      }
+    })();
+  </script>
+
+  <script type="module">
+    try {
+      const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+      const { getAuth, setPersistence, browserLocalPersistence, RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, onAuthStateChanged, signOut } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+      const { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, onSnapshot, query, orderBy } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyCJwn70eUGUhEvcKUc7e5iXjM-6o0Ey7yo",
+        authDomain: "mk-chat-fb502.firebaseapp.com",
+        projectId: "mk-chat-fb502",
+        storageBucket: "mk-chat-fb502.firebasestorage.app",
+        messagingSenderId: "490347870604",
+        appId: "1:490347870604:web:24dc1752aa8c6821473ea9"
+      };
+
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+      setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+      window.__mkFirebaseEmailAuth = async function(email, pass, displayName) {
+        try {
+          try { await signInWithEmailAndPassword(auth, email, pass); }
+          catch (_) { await createUserWithEmailAndPassword(auth, email, pass); }
+          if (displayName && auth.currentUser && !auth.currentUser.displayName) {
+            await updateProfile(auth.currentUser, { displayName }).catch(() => {});
+          }
+          localStorage.setItem("mk_chat_registered", "1");
+        } catch (_) {}
+      };
+
+      window.__mkFirebaseUpdateUser = async function(uid, data) {
+        try { await updateDoc(doc(db, "users", uid), data); } catch (_) {}
+      };
+
+      window.__mkFirebasePublishPost = async function(post) {
+        try { await addDoc(collection(db, "posts"), post); } catch (_) {}
+      };
+
+      window.__mkFirebasePublishStatus = async function(st) {
+        try { await addDoc(collection(db, "statuses"), st); } catch (_) {}
+      };
+
+      window.__mkFirebaseSignOut = async function() {
+        try { await signOut(auth); } catch (_) {}
+      };
+
+      let listenersStarted = false;
+      window.__mkStartListeners = function() {
+        if (listenersStarted) return;
+        listenersStarted = true;
+        try {
+          onSnapshot(collection(db, "users"), (snap) => {
+            const remoteUsers = snap.docs.map((d) => d.data());
+            if (remoteUsers.length && window.__mkAppState) {
+              window.__mkAppState.users = remoteUsers;
+              if (typeof window.__mkRenderAll === "function") window.__mkRenderAll();
+            }
+          });
+          onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc")), (snap) => {
+            const remotePosts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            if (remotePosts.length && window.__mkAppState) {
+              window.__mkAppState.posts = remotePosts;
+              if (typeof window.__mkRenderAll === "function") window.__mkRenderAll();
+            }
+          });
+        } catch (_) {}
+      };
+
+      onAuthStateChanged(auth, async (user) => {
+        if (user && window.__mkAppState) {
+          window.__mkAppState.user = user;
+          try {
+            const ref = doc(db, "users", user.uid);
+            const snap = await getDoc(ref);
+            if (!snap.exists()) {
+              await setDoc(ref, {
+                uid: user.uid,
+                name: user.displayName || window.__mkAppState.profile?.name || "MK Member",
+                email: user.email || "",
+                phone: user.phoneNumber || "",
+                photoURL: user.photoURL || "",
+                bio: window.__mkAppState.profile?.bio || "MK CHAT Creator • Music & Vibes",
+                theme: localStorage.getItem("mk_chat_theme") || "light",
+                online: true,
+                lastSeen: Date.now()
+              });
+            }
+          } catch (_) {}
+          window.__mkStartListeners();
+        }
+      });
+    } catch (_) {
+      // Offline or slow connection: local session & UI continue working seamlessly
+    }
   </script>
 </body>
 </html>
