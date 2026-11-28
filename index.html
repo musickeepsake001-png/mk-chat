@@ -357,6 +357,15 @@
       cursor: pointer;
     }
 
+    .avatar-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
     .mini-avatar {
       width: 42px;
       height: 42px;
@@ -368,6 +377,38 @@
       justify-content: center;
       font-weight: 700;
       flex-shrink: 0;
+    }
+
+    .mini-avatar.has-status-ring, .avatar-circle.has-status-ring {
+      box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 4px var(--accent-2);
+    }
+
+    .profile-plus-btn {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid var(--bg-card);
+      background: var(--grad);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .profile-plus-btn.lg {
+      width: 26px;
+      height: 26px;
+      font-size: 16px;
+      right: -3px;
+      bottom: -3px;
     }
 
     .post-media {
@@ -446,15 +487,12 @@
       border-bottom-left-radius: 4px;
     }
 
-    .shield-blur .msg-bubble,
-    .shield-blur .auto-textarea {
+    .shield-blur .msg-bubble, .shield-blur .auto-textarea {
       filter: blur(6px);
       transition: filter 0.2s ease;
     }
 
-    .shield-blur .msg-bubble:active,
-    .shield-blur.peek-active .msg-bubble,
-    .shield-blur.peek-active .auto-textarea {
+    .shield-blur .msg-bubble:active, .shield-blur.peek-active .msg-bubble, .shield-blur.peek-active .auto-textarea {
       filter: none;
     }
 
@@ -555,7 +593,7 @@
     .modal-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.82);
+      background: rgba(0, 0, 0, 0.85);
       z-index: 70;
       display: none;
       align-items: center;
@@ -576,6 +614,16 @@
       border: 1px solid var(--border-soft);
       border-radius: 20px;
       padding: 18px;
+    }
+
+    .full-photo-img {
+      width: 100%;
+      max-height: 70vh;
+      object-fit: contain;
+      border-radius: 16px;
+      background: #000;
+      display: block;
+      margin: 10px 0;
     }
 
     .camera-fullscreen-overlay {
@@ -679,6 +727,7 @@
 <body data-theme="dark">
   <div class="app-shell" id="appShell">
     <div id="toast" class="toast"></div>
+    <input type="file" id="quickProfilePhotoInput" accept="image/*" style="display:none;" onchange="handleQuickProfilePhotoPick(this)" />
 
     <!-- AUTH SCREEN -->
     <div id="authScreen" class="auth-card">
@@ -689,17 +738,14 @@
       <p style="text-align:center; color:var(--text-muted); font-size:13px;">
         Sign in with Phone Number or Email / Gmail
       </p>
-
       <div class="auth-tabs">
         <button class="auth-tab active" id="tabPhone" onclick="switchAuthTab('phone')">Phone</button>
         <button class="auth-tab" id="tabEmail" onclick="switchAuthTab('email')">Email / Gmail</button>
       </div>
-
       <div class="field-group">
         <label class="field-label">Full Name / Display Name</label>
         <input id="authName" class="input-box" type="text" placeholder="e.g. Adam MK" />
       </div>
-
       <div id="phoneAuthBox">
         <div class="field-group">
           <label class="field-label">Phone Number (with country code, e.g. +234... or +227...)</label>
@@ -712,7 +758,6 @@
         </div>
         <button class="btn-primary" id="phoneActionBtn" onclick="handlePhoneAuth()">Send Code / Sign In</button>
       </div>
-
       <div id="emailAuthBox" style="display:none;">
         <div class="field-group">
           <label class="field-label">Email / Gmail</label>
@@ -855,9 +900,7 @@
           <button class="icon-btn" id="disappearBtn" title="Disappearing Messages" onclick="toggleDisappearing()">⏳</button>
         </div>
       </header>
-
       <div id="chatMessages" class="chat-messages"></div>
-
       <div class="chat-composer">
         <div id="emojiBar" class="emoji-bar"></div>
         <div id="shieldPeekBar" style="display:none; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:11px; color:var(--text-muted);">
@@ -889,9 +932,7 @@
           <button class="btn-secondary" onclick="closeCameraModal()">✕</button>
         </div>
       </div>
-
       <video id="cameraVideo" class="camera-video-full" autoplay playsinline muted></video>
-
       <div class="camera-bottom-bar">
         <div class="filter-strip" id="filterStrip"></div>
         <div style="display:flex; gap:8px; margin-top:10px;">
@@ -910,7 +951,6 @@
           <h4>Themes, Privacy & Device Alerts</h4>
           <button class="btn-secondary" onclick="closeSettingsModal()">✕</button>
         </div>
-
         <div class="field-group">
           <label class="field-label">Select Theme</label>
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
@@ -921,7 +961,6 @@
             <button class="btn-secondary" onclick="setAppTheme('royal')">Royal Gold</button>
           </div>
         </div>
-
         <div class="privacy-row">
           <span>Hide Online & Last Seen Status</span>
           <input type="checkbox" id="privHideLastSeen" onchange="savePrivacySettings()" />
@@ -938,7 +977,6 @@
           <span>Phone Ring, Beep & Vibration Alerts</span>
           <input type="checkbox" id="privPhoneAlerts" checked onchange="savePrivacySettings()" />
         </div>
-
         <div style="display:flex; gap:8px; margin-top:14px;">
           <button class="btn-secondary" style="flex:1;" onclick="testPhoneRingAndNotify()">🔔 Test Ring & Alert</button>
           <button class="btn-primary" style="flex:1;" onclick="closeSettingsModal()">Done</button>
@@ -965,33 +1003,22 @@
     <div id="userPopupModal" class="modal-overlay">
       <div class="modal-card" id="userPopupContent"></div>
     </div>
+
+    <!-- PROFILE PHOTO OR STATUS CHOICE MODAL -->
+    <div id="avatarChoiceModal" class="modal-overlay">
+      <div class="modal-card" id="avatarChoiceContent"></div>
+    </div>
+
+    <!-- FULL PROFILE PHOTO VIEWER MODAL -->
+    <div id="fullPhotoModal" class="modal-overlay">
+      <div class="modal-card" id="fullPhotoContent"></div>
+    </div>
   </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import {
-      getAuth,
-      RecaptchaVerifier,
-      signInWithPhoneNumber,
-      createUserWithEmailAndPassword,
-      signInWithEmailAndPassword,
-      updateProfile,
-      onAuthStateChanged,
-      signOut
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import {
-      getFirestore,
-      collection,
-      doc,
-      setDoc,
-      getDoc,
-      addDoc,
-      updateDoc,
-      onSnapshot,
-      query,
-      orderBy,
-      serverTimestamp
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getAuth, RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyCJwn70eUGUhEvcKUc7e5iXjM-6o0Ey7yo",
@@ -1006,13 +1033,7 @@
     const auth = getAuth(app);
     const db = getFirestore(app);
 
-    const DEFAULT_PRIVACY = {
-      hideLastSeen: false,
-      hidePhoto: false,
-      defaultShield: false,
-      phoneAlerts: true
-    };
-
+    const DEFAULT_PRIVACY = { hideLastSeen: false, hidePhoto: false, defaultShield: false, phoneAlerts: true };
     let savedPrivacy = Object.assign(
       {},
       DEFAULT_PRIVACY,
@@ -1087,7 +1108,6 @@
           navigator.vibrate(type === "ring" ? [300, 150, 300, 150, 400] : [120, 60, 120]);
         }
       } catch (_) {}
-
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
@@ -1103,7 +1123,6 @@
             osc.start(ctx.currentTime + startOffset);
             osc.stop(ctx.currentTime + startOffset + dur);
           };
-
           if (type === "ring") {
             playTone(587.33, 0, 0.22);
             playTone(783.99, 0.24, 0.22);
@@ -1116,11 +1135,8 @@
           }
         }
       } catch (_) {}
-
       if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
-        try {
-          new Notification(title, { body });
-        } catch (_) {}
+        try { new Notification(title, { body }); } catch (_) {}
       }
     }
 
@@ -1183,10 +1199,8 @@
         phoneAlerts: document.getElementById("privPhoneAlerts").checked
       };
       localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
-
       state.privacyShield = !!savedPrivacy.defaultShield;
       applyShieldStateToUi();
-
       if (state.user) {
         await updateDoc(doc(db, "users", state.user.uid), {
           privacy: savedPrivacy,
@@ -1220,7 +1234,6 @@
       const phone = document.getElementById("authPhone").value.trim();
       const otp = document.getElementById("authOtp").value.trim();
       if (!phone) return showToast("Enter phone number");
-
       try {
         if (!state.phoneConfirmation) {
           if (!window.recaptchaVerifier) {
@@ -1248,7 +1261,6 @@
       const email = document.getElementById("authEmail").value.trim();
       const pass = document.getElementById("authPassword").value.trim();
       if (!email || !pass) return showToast("Enter email and password");
-
       try {
         await signInWithEmailAndPassword(auth, email, pass);
         localStorage.setItem("mk_chat_registered", "1");
@@ -1281,7 +1293,6 @@
         incomingRequests: [],
         outgoingRequests: []
       };
-
       if (!snap.exists()) {
         await setDoc(ref, baseData);
         state.profile = baseData;
@@ -1292,7 +1303,6 @@
         localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
         state.privacyShield = !!savedPrivacy.defaultShield;
         applyShieldStateToUi();
-
         await updateDoc(ref, {
           online: !mergedPrivacy.hideLastSeen,
           lastSeen: Date.now(),
@@ -1304,7 +1314,6 @@
           online: !mergedPrivacy.hideLastSeen
         });
       }
-
       if (state.profile.theme) {
         document.body.setAttribute("data-theme", state.profile.theme);
         localStorage.setItem("mk_chat_theme", state.profile.theme);
@@ -1332,7 +1341,6 @@
     function startRealtimeListeners() {
       if (state.listenersStarted) return;
       state.listenersStarted = true;
-
       onSnapshot(collection(db, "users"), (snap) => {
         if (!state.user) return;
         state.users = snap.docs.map((d) => d.data());
@@ -1344,18 +1352,17 @@
             localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
           }
         }
+        renderStatusStrip();
         renderFriendsTab();
         renderChatsTab();
         renderProfileTab();
         updateActivePeerHeader();
       });
-
       onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc")), (snap) => {
         if (!state.user) return;
         state.posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderHomeFeed();
       });
-
       onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc")), (snap) => {
         if (!state.user) return;
         const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
@@ -1363,6 +1370,9 @@
           .map((d) => ({ id: d.id, ...d.data() }))
           .filter((s) => (s.createdAt || 0) >= dayAgo);
         renderStatusStrip();
+        renderHomeFeed();
+        renderChatsTab();
+        renderFriendsTab();
       });
     }
 
@@ -1381,6 +1391,10 @@
         closeCameraModal(false);
       } else if (document.getElementById("settingsModal").classList.contains("open")) {
         closeSettingsModal(false);
+      } else if (document.getElementById("fullPhotoModal").classList.contains("open")) {
+        closeFullPhotoModal(false);
+      } else if (document.getElementById("avatarChoiceModal").classList.contains("open")) {
+        closeAvatarChoiceModal(false);
       } else if (document.getElementById("chatRoom").classList.contains("open")) {
         closeChatRoom(false);
       } else if (document.getElementById("statusModal").classList.contains("open")) {
@@ -1419,13 +1433,138 @@
       return true;
     }
 
-    function renderAvatarHtml(userObj, sizeClass = "mini-avatar", extraStyle = "") {
+    function userHasActiveStatus(uid) {
+      if (!uid) return false;
+      if (uid !== state.user?.uid && !isFriend(uid)) return false;
+      return state.statuses.some((s) => s.uid === uid);
+    }
+
+    window.triggerQuickProfilePhotoPick = function(ev) {
+      if (ev) ev.stopPropagation();
+      const inp = document.getElementById("quickProfilePhotoInput");
+      if (inp) inp.click();
+    };
+
+    window.handleQuickProfilePhotoPick = async function(input) {
+      if (!input.files || !input.files[0] || !state.user) return;
+      let dataUrl = await fileToDataUrl(input.files[0]);
+      dataUrl = await compressImageDataUrl(dataUrl, 480, 0.8);
+      input.value = "";
+      if (!checkFirestoreDataSize(dataUrl, "Profile photo")) return;
+      try {
+        await updateDoc(doc(db, "users", state.user.uid), { photoURL: dataUrl });
+        if (state.profile) state.profile.photoURL = dataUrl;
+        state.pendingProfilePhoto = "";
+        showToast("Profile photo updated");
+        renderProfileTab();
+        renderStatusStrip();
+        renderHomeFeed();
+        renderChatsTab();
+        renderFriendsTab();
+      } catch (err) {
+        showToast(err.message || "Could not update profile photo");
+      }
+    };
+
+    window.handleAvatarTap = function(ev, uid) {
+      if (ev) ev.stopPropagation();
+      if (!uid) return;
+      const u = getUserById(uid);
+      const hasStatus = userHasActiveStatus(uid);
+      const canViewPic = canSeeUserPhoto(u);
+
+      if (hasStatus) {
+        openAvatarChoiceModal(uid);
+      } else if (canViewPic) {
+        openFullProfilePhoto(uid);
+      } else {
+        showToast(u.privacy?.hidePhoto && !isFriend(uid) ? "Profile photo is private" : "No profile photo yet");
+      }
+    };
+
+    window.openAvatarChoiceModal = function(uid) {
+      const u = getUserById(uid);
+      const canViewPic = canSeeUserPhoto(u);
+      document.getElementById("avatarChoiceContent").innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h4 style="font-size:16px;">${escapeHtml(u.name || "MK User")}</h4>
+          <button class="btn-secondary" onclick="closeAvatarChoiceModal()">✕</button>
+        </div>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">
+          Me kake so ka duba?
+        </p>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <button class="btn-primary" onclick="closeAvatarChoiceModal(); openStatusForUser('${uid}')">⭕ Kalli Status (24h)</button>
+          <button class="btn-secondary" style="padding:12px; font-size:14px;" onclick="closeAvatarChoiceModal(); openFullProfilePhoto('${uid}')">
+            🖼️ ${canViewPic ? "Buɗe Hoton Profile (Full Screen)" : "Hoton Profile"}
+          </button>
+        </div>
+      `;
+      document.getElementById("avatarChoiceModal").classList.add("open");
+      history.pushState({ modal: "avatarChoice" }, "");
+    };
+
+    window.closeAvatarChoiceModal = function(pop = true) {
+      document.getElementById("avatarChoiceModal").classList.remove("open");
+      if (pop && history.state?.modal === "avatarChoice") history.back();
+    };
+
+    window.openFullProfilePhoto = function(uid) {
+      const u = getUserById(uid);
+      const isMe = uid === state.user?.uid;
+      const canViewPic = canSeeUserPhoto(u);
+
+      if (!canViewPic) {
+        if (isMe) {
+          showToast("Ba ka sanya hoton profile ba tukuna — danna ➕ don sanyawa");
+        } else {
+          showToast(u.privacy?.hidePhoto && !isFriend(uid) ? "Hoton profile yana ɓoye ga waɗanda ba abokai ba" : "Babu hoton profile");
+        }
+        return;
+      }
+
+      document.getElementById("fullPhotoContent").innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-weight:700; font-size:15px;">${escapeHtml(u.name || "Profile Photo")}</span>
+          <button class="btn-secondary" onclick="closeFullPhotoModal()">✕</button>
+        </div>
+        <img src="${u.photoURL}" alt="${escapeHtml(u.name || "Profile")}" class="full-photo-img" />
+        <div style="display:flex; gap:8px; margin-top:8px;">
+          ${isMe ? `<button class="btn-primary" style="flex:1;" onclick="closeFullPhotoModal(); triggerQuickProfilePhotoPick()">➕ Sauya Hoto</button>` : ""}
+          <button class="btn-secondary" style="flex:1;" onclick="downloadWithWatermark('${u.photoURL}', false, 'MK-Profile')">⬇ Sauke Hoto</button>
+        </div>
+      `;
+      document.getElementById("fullPhotoModal").classList.add("open");
+      history.pushState({ modal: "fullPhoto" }, "");
+    };
+
+    window.closeFullPhotoModal = function(pop = true) {
+      document.getElementById("fullPhotoModal").classList.remove("open");
+      if (pop && history.state?.modal === "fullPhoto") history.back();
+    };
+
+    function renderAvatarHtml(userObj, sizeClass = "mini-avatar", extraStyle = "", options = {}) {
+      const uid = userObj?.uid || "";
       const safeName = escapeHtml(userObj?.name || "User");
       const initial = escapeHtml((userObj?.name || "U")[0].toUpperCase());
+      const showPlus = !!(options.showPlus && uid && uid === state.user?.uid);
+      const enableTap = options.clickable !== false && !!uid;
+      const hasStatusRing = !options.suppressRing && userHasActiveStatus(uid);
+      const ringClass = hasStatusRing ? " has-status-ring" : "";
+      const plusClass = sizeClass === "avatar-circle" || extraStyle.includes("width:60px") ? "profile-plus-btn lg" : "profile-plus-btn";
+      const plusHtml = showPlus
+        ? `<button type="button" class="${plusClass}" title="Sauya Hoton Profile" onclick="triggerQuickProfilePhotoPick(event)">➕</button>`
+        : "";
+
+      let baseEl = "";
       if (canSeeUserPhoto(userObj)) {
-        return `<img src="${userObj.photoURL}" alt="${safeName}" class="${sizeClass}" style="${extraStyle}" />`;
+        baseEl = `<img src="${userObj.photoURL}" alt="${safeName}" class="${sizeClass}${ringClass}" style="${extraStyle}" />`;
+      } else {
+        baseEl = `<div class="${sizeClass}${ringClass}" style="${extraStyle}">${initial}</div>`;
       }
-      return `<div class="${sizeClass}" style="${extraStyle}">${initial}</div>`;
+
+      const tapAttr = enableTap ? ` onclick="handleAvatarTap(event, '${uid}')"` : "";
+      return `<div class="avatar-wrap"${tapAttr}>${baseEl}${plusHtml}</div>`;
     }
 
     async function fileToDataUrl(file) {
@@ -1571,7 +1710,6 @@
       const fileInput = document.getElementById("createFileInput");
       let mediaData = state.pendingCameraMedia || "";
       let mediaType = state.pendingCameraType || "";
-
       if (!mediaData && fileInput.files && fileInput.files[0]) {
         const f = fileInput.files[0];
         mediaData = await fileToDataUrl(f);
@@ -1580,7 +1718,6 @@
           mediaData = await compressImageDataUrl(mediaData);
         }
       }
-
       if (!caption && !mediaData) return showToast("Add text or media first");
       if (!checkFirestoreDataSize(mediaData, "Media")) return;
 
@@ -1590,7 +1727,6 @@
         btn.disabled = true;
         btn.textContent = "Publishing...";
       }
-
       try {
         if (dest === "status") {
           await addDoc(collection(db, "statuses"), {
@@ -1615,7 +1751,6 @@
           });
           showToast("Post published");
         }
-
         document.getElementById("createCaption").value = "";
         fileInput.value = "";
         state.pendingCameraMedia = "";
@@ -1640,12 +1775,11 @@
       let html = `
         <div class="status-item" onclick="${myStatus ? `openStatusForUser('${state.user.uid}')` : `openScreen('create')`}">
           <div class="status-ring ${myStatus ? "" : "seen"}">
-            ${renderAvatarHtml(state.profile, "avatar-circle")}
+            ${renderAvatarHtml(state.profile, "avatar-circle", "", { showPlus: true, clickable: false, suppressRing: true })}
           </div>
           <div class="status-name">${myStatus ? "My Status" : "+ Status"}</div>
         </div>
       `;
-
       const byUser = {};
       state.statuses.forEach((s) => {
         if (s.uid !== state.user.uid && isFriend(s.uid)) {
@@ -1653,7 +1787,6 @@
           byUser[s.uid].push(s);
         }
       });
-
       Object.keys(byUser).forEach((uid) => {
         const u = getUserById(uid);
         const list = byUser[uid];
@@ -1661,13 +1794,12 @@
         html += `
           <div class="status-item" onclick="openStatusForUser('${uid}')">
             <div class="status-ring ${allSeen ? "seen" : ""}">
-              ${renderAvatarHtml(u, "avatar-circle")}
+              ${renderAvatarHtml(u, "avatar-circle", "", { clickable: false, suppressRing: true })}
             </div>
             <div class="status-name">${escapeHtml(u.name)}</div>
           </div>
         `;
       });
-
       strip.innerHTML = html;
     }
 
@@ -1690,7 +1822,6 @@
       const u = getUserById(item.uid);
       const views = Array.from(new Set([...(item.views || []), state.user.uid]));
       await updateDoc(doc(db, "statuses", item.id), { views }).catch(() => {});
-
       document.getElementById("statusViewerHeader").textContent = `${u.name} • ${views.length} views`;
       let bodyHtml = "";
       if (item.mediaType === "video" && item.mediaData) {
@@ -1702,7 +1833,6 @@
         bodyHtml += `<p style="margin-top:8px;">${escapeHtml(item.text)}</p>`;
       }
       document.getElementById("statusViewerBody").innerHTML = bodyHtml;
-
       state.statusTimer = setTimeout(() => {
         state.statusIndex += 1;
         showCurrentStatusItem();
@@ -1731,7 +1861,6 @@
         feed.innerHTML = `<div class="post-card" style="text-align:center; color:var(--text-muted);">No posts yet. Tap + Create to share!</div>`;
         return;
       }
-
       feed.innerHTML = state.posts.map((p) => {
         const u = getUserById(p.uid);
         const liked = (p.likes || []).includes(state.user.uid);
@@ -1743,12 +1872,11 @@
         } else if (p.mediaData) {
           mediaTag = `<img src="${p.mediaData}" class="post-media" />`;
         }
-
         return `
           <div class="post-card">
             <div class="post-head">
               <div class="user-row" onclick="openUserPopup('${p.uid}')">
-                ${renderAvatarHtml(u, "mini-avatar")}
+                ${renderAvatarHtml(u, "mini-avatar", "", { showPlus: true })}
                 <div>
                   <div style="font-weight:700; font-size:14px;">${escapeHtml(u.name)}</div>
                   <div style="font-size:11px; color:var(--text-muted);">${new Date(p.createdAt || Date.now()).toLocaleString()}</div>
@@ -1850,9 +1978,7 @@
               </div>
             </div>
             <div>
-              ${alreadyFriend
-                ? `<button class="btn-secondary" onclick="openChatRoom('${u.uid}')">Chat</button>`
-                : `<button class="btn-primary" style="width:auto; padding:8px 12px;" onclick="sendFriendRequest('${u.uid}')">${sent ? "Requested" : "+ Add"}</button>`}
+              ${alreadyFriend ? `<button class="btn-secondary" onclick="openChatRoom('${u.uid}')">Chat</button>` : `<button class="btn-primary" style="width:auto; padding:8px 12px;" onclick="sendFriendRequest('${u.uid}')">${sent ? "Requested" : "+ Add"}</button>`}
             </div>
           </div>
         `;
@@ -1897,7 +2023,6 @@
     }
 
     let unsubscribeMessages = null;
-
     window.openChatRoom = function(peerUid) {
       if (!state.user || !peerUid) return;
       state.activePeerId = peerUid;
@@ -1907,10 +2032,8 @@
       document.getElementById("disappearBtn").classList.toggle("active", !!state.disappearing);
       history.pushState({ chatRoom: peerUid }, "");
       updateActivePeerHeader();
-
       const emojiBar = document.getElementById("emojiBar");
       emojiBar.innerHTML = EMOJIS.map((em) => `<button class="emoji-btn" onclick="insertEmoji('${em}')">${em}</button>`).join("");
-
       if (unsubscribeMessages) unsubscribeMessages();
       const chatId = getChatId(state.user.uid, peerUid);
       const q = query(collection(db, "chats", chatId, "messages"), orderBy("createdAt", "asc"));
@@ -1932,9 +2055,7 @@
       const box = document.getElementById("chatMessages");
       const now = Date.now();
       const visibleMsgs = msgs.filter((m) => !m.expiresAt || m.expiresAt > now);
-
       let newestUnreadMsg = null;
-
       box.innerHTML = visibleMsgs.map((m) => {
         const mine = m.senderId === state.user.uid;
         if (!mine && !m.read) {
@@ -1962,13 +2083,11 @@
           </div>
         `;
       }).join("");
-
       if (newestUnreadMsg && !state.notifiedMsgIds.has(newestUnreadMsg.id)) {
         state.notifiedMsgIds.add(newestUnreadMsg.id);
         const sender = getUserById(newestUnreadMsg.senderId);
         triggerDeviceAlert("beep", `MK CHAT • ${sender.name}`, newestUnreadMsg.text || "Sent media");
       }
-
       box.scrollTop = box.scrollHeight;
     }
 
@@ -2115,12 +2234,10 @@
       if (!state.activeFilter) state.activeFilter = "neon";
       document.getElementById("cameraModal").classList.add("open");
       history.pushState({ modal: "camera" }, "");
-
       const strip = document.getElementById("filterStrip");
       strip.innerHTML = FILTERS.map((f) =>
         `<button class="filter-chip ${state.activeFilter === f.id ? "active" : ""}" onclick="selectCameraFilter('${f.id}', '${f.css}')">${escapeHtml(f.label)}</button>`
       ).join("");
-
       try {
         await startCameraStream();
       } catch (_) {
@@ -2160,7 +2277,6 @@
       }
       input.value = "";
       if (!checkFirestoreDataSize(dataUrl, "Media")) return;
-
       if (state.cameraTarget === "chat" && state.activePeerId) {
         await sendMessageToPeer(state.activePeerId, f.name, dataUrl, mType);
         showToast("Uploaded media to chat");
@@ -2190,7 +2306,6 @@
           height = maxDim;
         }
       }
-
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
@@ -2200,7 +2315,6 @@
       ctx.drawImage(vid, 0, 0, width, height);
       const stamped = await applyWatermarkToImage(canvas.toDataURL("image/jpeg", 0.85), "MK CHAT");
       if (!checkFirestoreDataSize(stamped, "Photo")) return;
-
       if (state.cameraTarget === "chat" && state.activePeerId) {
         await sendMessageToPeer(state.activePeerId, "Camera photo", stamped, "image");
         showToast("Sent filtered photo");
@@ -2269,11 +2383,12 @@
     window.openUserPopup = function(uid) {
       if (!uid) return;
       const u = getUserById(uid);
-      const hasStatus = state.statuses.some((s) => s.uid === uid);
+      const hasStatus = userHasActiveStatus(uid);
+      const canViewPic = canSeeUserPhoto(u);
       document.getElementById("userPopupContent").innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
           <div class="user-row">
-            ${renderAvatarHtml(u, "mini-avatar")}
+            ${renderAvatarHtml(u, "mini-avatar", "", { showPlus: true })}
             <h4>${escapeHtml(u.name)}</h4>
           </div>
           <button class="btn-secondary" onclick="closeUserPopup()">✕</button>
@@ -2282,7 +2397,8 @@
         <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${isFriend(uid) && u.phone ? escapeHtml(u.phone) : "🔒 Hidden until friend"}</p>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${uid !== state.user?.uid ? `<button class="btn-primary" onclick="closeUserPopup(); openChatRoom('${uid}')">Message</button>` : ""}
-          ${hasStatus ? `<button class="btn-secondary" onclick="closeUserPopup(); openStatusForUser('${uid}')">View Status</button>` : ""}
+          ${canViewPic ? `<button class="btn-secondary" onclick="closeUserPopup(); openFullProfilePhoto('${uid}')">🖼️ Duba Hoton Profile</button>` : ""}
+          ${hasStatus ? `<button class="btn-secondary" onclick="closeUserPopup(); openStatusForUser('${uid}')">⭕ Kalli Status</button>` : ""}
         </div>
       `;
       document.getElementById("userPopupModal").classList.add("open");
@@ -2298,10 +2414,9 @@
       const p = state.profile || {};
       const activeAvatar = state.pendingProfilePhoto || p.photoURL || "";
       const previewUser = Object.assign({}, p, { photoURL: activeAvatar });
-
       document.getElementById("profileCard").innerHTML = `
         <div class="user-row" style="margin-bottom:12px;">
-          ${renderAvatarHtml(previewUser, "mini-avatar", "width:60px; height:60px; font-size:22px;")}
+          ${renderAvatarHtml(previewUser, "mini-avatar", "width:60px; height:60px; font-size:22px;", { showPlus: true })}
           <div>
             <div style="font-weight:800; font-size:17px;">${escapeHtml(p.name || "MK Member")}</div>
             <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(p.phone || p.email || "")}</div>
@@ -2346,6 +2461,10 @@
         state.pendingProfilePhoto = "";
         showToast("Profile picture saved");
         renderProfileTab();
+        renderStatusStrip();
+        renderHomeFeed();
+        renderChatsTab();
+        renderFriendsTab();
       } catch (err) {
         showToast(err.message || "Could not save photo");
       }
