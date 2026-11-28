@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT v14</title>
+  <title>MK CHAT v18</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -752,7 +752,7 @@
         <div class="brand-badge">MK</div>
         <div class="brand-title" style="font-size:24px;">MK CHAT</div>
       </div>
-      <p style="text-align:center; color:var(--text-muted); font-size:13px;">
+      <p id="authSubtitleText" style="text-align:center; color:var(--text-muted); font-size:13px;">
         Sign in with Phone Number or Email / Gmail
       </p>
       <div class="auth-tabs">
@@ -760,34 +760,34 @@
         <button class="auth-tab" id="tabEmail" onclick="switchAuthTab('email')">Email / Gmail</button>
       </div>
       <div class="field-group">
-        <label class="field-label">Full Name / Display Name</label>
+        <label id="lblFullName" class="field-label">Full Name / Display Name</label>
         <input id="authName" class="input-box" type="text" placeholder="e.g. Adam MK" />
       </div>
       <div id="phoneAuthBox">
         <div class="field-group">
-          <label class="field-label">Phone Number (with country code, e.g. +234... or +227...)</label>
+          <label id="lblPhone" class="field-label">Phone Number (with country code, e.g. +234... or +227...)</label>
           <input id="authPhone" class="input-box" type="tel" placeholder="+2348012345678" />
         </div>
         <div id="recaptcha-container" style="margin-bottom:10px;"></div>
         <div id="otpBox" class="field-group" style="display:none;">
-          <label class="field-label">Enter OTP Code</label>
+          <label id="lblOtp" class="field-label">Enter OTP Code</label>
           <input id="authOtp" class="input-box" type="text" placeholder="123456" />
         </div>
         <button class="btn-primary" id="phoneActionBtn" onclick="handlePhoneAuth()">Send Code / Sign In</button>
       </div>
       <div id="emailAuthBox" style="display:none;">
         <div class="field-group">
-          <label class="field-label">Email / Gmail</label>
+          <label id="lblEmail" class="field-label">Email / Gmail</label>
           <input id="authEmail" class="input-box" type="email" placeholder="name@gmail.com" />
         </div>
         <div class="field-group">
-          <label class="field-label">Password</label>
+          <label id="lblPassword" class="field-label">Password</label>
           <div class="pass-wrap">
             <input id="authPassword" class="input-box" type="password" placeholder="Enter password" />
             <button type="button" class="pass-toggle" onclick="togglePasswordVisibility()">Show</button>
           </div>
         </div>
-        <button class="btn-primary" onclick="handleEmailAuth()">Continue with Email</button>
+        <button id="continueEmailBtn" class="btn-primary" onclick="handleEmailAuth()">Continue with Email</button>
       </div>
     </div>
 
@@ -815,7 +815,7 @@
         <section id="screen-chats" class="screen">
           <div style="display:flex; gap:8px; margin-bottom:12px;">
             <input id="findByPhoneInput" class="input-box" type="tel" placeholder="Find registered friend by phone..." />
-            <button class="btn-secondary" onclick="findByPhoneNumber()">Find</button>
+            <button id="findByPhoneBtn" class="btn-secondary" onclick="findByPhoneNumber()">Find</button>
           </div>
           <div id="chatThreadsList"></div>
         </section>
@@ -823,26 +823,26 @@
         <!-- CREATE -->
         <section id="screen-create" class="screen">
           <div class="post-card">
-            <h3 style="margin-bottom:10px;">Create Post or 24h Status</h3>
+            <h3 id="createTitleText" style="margin-bottom:10px;">Create Post or 24h Status</h3>
             <div class="field-group">
-              <label class="field-label">Destination</label>
+              <label id="lblCreateDest" class="field-label">Destination</label>
               <select id="createType" class="select-box">
-                <option value="post">Home Feed Post</option>
-                <option value="status">24-Hour Status</option>
+                <option id="optCreatePost" value="post">Home Feed Post</option>
+                <option id="optCreateStatus" value="status">24-Hour Status</option>
               </select>
             </div>
             <div class="field-group">
-              <label class="field-label">Caption / Text</label>
+              <label id="lblCreateCaption" class="field-label">Caption / Text</label>
               <textarea id="createCaption" class="textarea-box" rows="3" placeholder="Write something..."></textarea>
             </div>
             <div class="field-group">
-              <label class="field-label">Upload Photo, Video, or Audio From Device</label>
+              <label id="lblUploadDevice" class="field-label">Upload Photo, Video, or Audio From Device</label>
               <input id="createFileInput" class="input-box" type="file" accept="image/*,video/*,audio/*" onchange="handleCreateFileChange(this)" />
             </div>
             <div id="createPreviewBox" style="margin-bottom:12px;"></div>
             <div style="display:flex; gap:8px; margin-bottom:12px;">
-              <button type="button" class="btn-secondary" style="flex:1;" onclick="openCameraModal('create')">📷 Full-Screen Camera + Filters</button>
-              <button type="button" class="btn-secondary" style="flex:1;" onclick="triggerCreateGalleryPick()">📁 Upload Media</button>
+              <button id="btnCamFilter" type="button" class="btn-secondary" style="flex:1;" onclick="openCameraModal('create')">📷 Full-Screen Camera + Filters</button>
+              <button id="btnUploadMedia" type="button" class="btn-secondary" style="flex:1;" onclick="triggerCreateGalleryPick()">📁 Upload Media</button>
             </div>
             <button class="btn-primary" id="publishBtn" onclick="publishContent()">Publish Now</button>
           </div>
@@ -853,9 +853,9 @@
           <div class="field-group">
             <input id="searchFriendsInput" class="input-box" type="text" placeholder="Search users (number hidden until accepted)..." oninput="renderFriendsTab()" />
           </div>
-          <h4 style="margin-bottom:8px;">Friend Requests</h4>
+          <h4 id="friendRequestsTitle" style="margin-bottom:8px;">Friend Requests</h4>
           <div id="friendRequestsList" style="margin-bottom:16px;"></div>
-          <h4 style="margin-bottom:8px;">People on MK CHAT</h4>
+          <h4 id="peopleTitle" style="margin-bottom:8px;">People on MK CHAT</h4>
           <div id="suggestedFriendsList"></div>
         </section>
 
@@ -863,7 +863,7 @@
         <section id="screen-profile" class="screen">
           <div class="post-card" id="profileCard"></div>
           <div class="post-card">
-            <h4 style="margin-bottom:10px;">App Theme (Applies Everywhere)</h4>
+            <h4 id="appThemeTitle" style="margin-bottom:10px;">App Theme (Applies Everywhere)</h4>
             <div style="display:flex; flex-wrap:wrap; gap:8px;">
               <button class="btn-secondary" onclick="setAppTheme('dark')">Dark Neon</button>
               <button class="btn-secondary" onclick="setAppTheme('light')">Light Mode</button>
@@ -873,19 +873,20 @@
             </div>
           </div>
           <div class="post-card">
-            <h4 style="margin-bottom:8px;">Language (Default: English)</h4>
+            <h4 id="langSectionTitle" style="margin-bottom:8px;">Language (Default: English)</h4>
           <div class="field-group">
-            <label class="field-label">App Language (Default: English)</label>
+            <label id="langFieldLabel" class="field-label">App Language (Default: English)</label>
             <select id="profileLanguageSelect" class="select-box" onchange="setAppLanguage(this.value)">
               <option value="en">English (Default)</option>
               <option value="ha">Hausa (Optional)</option>
+              <option value="fr">Français / French (Optional)</option>
             </select>
           </div>
 
           </div>
           <div class="post-card">
-            <h4 style="margin-bottom:8px;">Privacy & Phone Alerts</h4>
-            <button class="btn-secondary" style="width:100%;" onclick="openSettingsModal()">Open Privacy & Sound Controls</button>
+            <h4 id="privAlertsTitle" style="margin-bottom:8px;">Privacy & Phone Alerts</h4>
+            <button id="openPrivBtn" class="btn-secondary" style="width:100%;" onclick="openSettingsModal()">Open Privacy & Sound Controls</button>
           </div>
         </section>
       </main>
@@ -893,19 +894,19 @@
       <!-- BOTTOM NAV -->
       <nav class="bottom-nav">
         <button class="nav-btn active" data-nav="home" onclick="openScreen('home')">
-          <span>🏠</span><span>Home</span>
+          <span>🏠</span><span id="navLabelHome">Home</span>
         </button>
         <button class="nav-btn" data-nav="chats" onclick="openScreen('chats')">
-          <span>💬</span><span>Chats</span>
+          <span>💬</span><span id="navLabelChats">Chats</span>
         </button>
         <button class="nav-btn create-pill" data-nav="create" onclick="openScreen('create')">
-          <span>+</span><span>Create</span>
+          <span>+</span><span id="navLabelCreate">Create</span>
         </button>
         <button class="nav-btn" data-nav="friends" onclick="openScreen('friends')">
-          <span>👥</span><span>Friends</span>
+          <span>👥</span><span id="navLabelFriends">Friends</span>
         </button>
         <button class="nav-btn" data-nav="profile" onclick="openScreen('profile')">
-          <span>👤</span><span>Profile</span>
+          <span>👤</span><span id="navLabelProfile">Profile</span>
         </button>
       </nav>
     </div>
@@ -956,7 +957,7 @@
           <div id="activeFilterLabel" style="font-size:11px; color:#e9d5ff;">Auto Filter: MK Neon</div>
         </div>
         <div style="display:flex; gap:8px;">
-          <button class="btn-secondary" onclick="switchCameraFacing()">🔄 Flip</button>
+          <button id="btnFlipCam" class="btn-secondary" onclick="switchCameraFacing()">🔄 Flip</button>
           <button class="btn-secondary" onclick="closeCameraModal()">✕</button>
         </div>
       </div>
@@ -964,9 +965,9 @@
       <div class="camera-bottom-bar">
         <div class="filter-strip" id="filterStrip"></div>
         <div style="display:flex; gap:8px; margin-top:10px;">
-          <button class="btn-primary" style="flex:1;" onclick="captureCameraPhoto()">📸 Snap Photo</button>
+          <button id="btnSnapPhoto" class="btn-primary" style="flex:1;" onclick="captureCameraPhoto()">📸 Snap Photo</button>
           <button class="btn-secondary" id="recordVideoBtn" style="flex:1;" onclick="toggleCameraRecording()">🎥 Record Video</button>
-          <button class="btn-secondary" style="flex:1;" onclick="uploadFromCameraGallery()">📁 Upload</button>
+          <button id="btnUploadCam" class="btn-secondary" style="flex:1;" onclick="uploadFromCameraGallery()">📁 Upload</button>
         </div>
         <input type="file" id="cameraGalleryInput" accept="image/*,video/*" style="display:none;" onchange="handleCameraGalleryPick(this)" />
       </div>
@@ -976,11 +977,11 @@
     <div id="settingsModal" class="modal-overlay">
       <div class="modal-card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <h4>Themes, Privacy & Device Alerts</h4>
+          <h4 id="settingsTitleText">Themes, Privacy & Device Alerts</h4>
           <button class="btn-secondary" onclick="closeSettingsModal()">✕</button>
         </div>
         <div class="field-group">
-          <label class="field-label">Select Theme</label>
+          <label id="lblSelectTheme" class="field-label">Select Theme</label>
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
             <button class="btn-secondary" onclick="setAppTheme('dark')">Dark Neon</button>
             <button class="btn-secondary" onclick="setAppTheme('light')">Light Mode</button>
@@ -991,32 +992,33 @@
         </div>
         
         <div class="field-group">
-          <label class="field-label">Language (Default: English)</label>
+          <label id="lblSettingsLang" class="field-label">Language (Default: English)</label>
           <select id="appLanguageSelect" class="select-box" onchange="setAppLanguage(this.value)">
             <option value="en">English (Default)</option>
             <option value="ha">Hausa (Optional)</option>
+            <option value="fr">Français / French (Optional)</option>
           </select>
         </div>
 
         <div class="privacy-row">
-          <span>Hide Online & Last Seen Status</span>
+          <span id="lblHideLastSeen">Hide Online & Last Seen Status</span>
           <input type="checkbox" id="privHideLastSeen" onchange="savePrivacySettings()" />
         </div>
         <div class="privacy-row">
-          <span>Hide Profile Photo From Non-Friends</span>
+          <span id="lblHidePhoto">Hide Profile Photo From Non-Friends</span>
           <input type="checkbox" id="privHidePhoto" onchange="savePrivacySettings()" />
         </div>
         <div class="privacy-row">
-          <span>Enable Chat Anti-Peep Blur by Default</span>
+          <span id="lblDefaultShield">Enable Chat Anti-Peep Blur by Default</span>
           <input type="checkbox" id="privDefaultShield" onchange="savePrivacySettings()" />
         </div>
         <div class="privacy-row">
-          <span>Phone Ring, Beep & Vibration Alerts</span>
+          <span id="lblPhoneAlerts">Phone Ring, Beep & Vibration Alerts</span>
           <input type="checkbox" id="privPhoneAlerts" checked onchange="savePrivacySettings()" />
         </div>
         <div style="display:flex; gap:8px; margin-top:14px;">
-          <button class="btn-secondary" style="flex:1;" onclick="testPhoneRingAndNotify()">🔔 Test Ring & Alert</button>
-          <button class="btn-primary" style="flex:1;" onclick="closeSettingsModal()">Done</button>
+          <button id="btnTestRing" class="btn-secondary" style="flex:1;" onclick="testPhoneRingAndNotify()">🔔 Test Ring & Alert</button>
+          <button id="btnSettingsDone" class="btn-primary" style="flex:1;" onclick="closeSettingsModal()">Done</button>
         </div>
       </div>
     </div>
@@ -1031,7 +1033,7 @@
         <div id="statusViewerBody"></div>
         <div style="display:flex; gap:8px; margin-top:10px;">
           <input id="statusReplyInput" class="input-box" type="text" placeholder="Reply to status..." />
-          <button class="btn-primary" style="width:auto;" onclick="replyToStatus()">Send</button>
+          <button id="btnStatusSend" class="btn-primary" style="width:auto;" onclick="replyToStatus()">Send</button>
         </div>
       </div>
     </div>
@@ -1135,12 +1137,14 @@
 
       const DEFAULT_PRIVACY = { hideLastSeen: false, hidePhoto: false, defaultShield: false, phoneAlerts: true };
       const FILTERS = [
-        { id: "neon", label: "MK Neon", css: "contrast(1.25) saturate(1.6) hue-rotate(285deg)" },
-        { id: "purple", label: "Purple Vibe", css: "saturate(1.45) brightness(1.06) hue-rotate(-15deg)" },
-        { id: "warm", label: "Warm Glow", css: "sepia(0.32) saturate(1.35)" },
-        { id: "crisp", label: "Crisp HD", css: "contrast(1.3) brightness(1.05)" },
-        { id: "cinema", label: "Cinema Noir", css: "grayscale(1) contrast(1.35)" },
-        { id: "vintage", label: "Vintage", css: "sepia(0.5) contrast(1.1)" },
+        { id: "studio_glow", label: "✨ MK Studio Glow", css: "contrast(1.14) saturate(1.32) brightness(1.08)" },
+        { id: "golden_hour", label: "🌅 Golden Hour", css: "sepia(0.38) saturate(1.55) contrast(1.12) brightness(1.05)" },
+        { id: "mk_violet", label: "💜 MK Royal Violet", css: "contrast(1.22) saturate(1.55) hue-rotate(278deg) brightness(1.04)" },
+        { id: "cyber_pop", label: "⚡ Cyber Pop", css: "contrast(1.32) saturate(1.75) hue-rotate(25deg) brightness(1.06)" },
+        { id: "crystal_hd", label: "💎 Crystal Portrait", css: "contrast(1.25) saturate(1.22) brightness(1.09)" },
+        { id: "velvet_noir", label: "🎬 Velvet Noir", css: "grayscale(1) contrast(1.42) brightness(0.98)" },
+        { id: "pastel_dream", label: "🌸 Pastel Dream", css: "saturate(1.28) contrast(0.96) brightness(1.12)" },
+        { id: "amber_night", label: "🌙 Amber Night", css: "sepia(0.45) contrast(1.22) saturate(1.4) brightness(0.96)" },
         { id: "none", label: "Normal", css: "none" }
       ];
       const EMOJIS = ["😀", "😂", "❤️", "🔥", "🎶", "👏", "😍", "🙏", "💯", "✨", "🥳", "😢"];
@@ -1160,9 +1164,14 @@
         } catch (_) {}
       }
 
+      function normalizeLang(lang) {
+        if (lang === "ha" || lang === "fr") return lang;
+        return "en";
+      }
+
       function getLang() {
         try {
-          return localStorage.getItem(LANG_KEY) === "ha" ? "ha" : "en";
+          return normalizeLang(localStorage.getItem(LANG_KEY));
         } catch (_) {
           return "en";
         }
@@ -1170,9 +1179,278 @@
 
       function setLangStorage(lang) {
         try {
-          localStorage.setItem(LANG_KEY, lang === "ha" ? "ha" : "en");
+          localStorage.setItem(LANG_KEY, normalizeLang(lang));
         } catch (_) {}
       }
+
+      const I18N = {
+        en: {
+          authSubtitle: "Sign in with Phone Number or Email / Gmail",
+          tabPhone: "Phone",
+          tabEmail: "Email / Gmail",
+          fullNameLabel: "Full Name / Display Name",
+          phoneLabel: "Phone Number (with country code, e.g. +234... or +227...)",
+          otpLabel: "Enter OTP Code",
+          phoneActionBtn: "Send Code / Sign In",
+          emailLabel: "Email / Gmail",
+          passwordLabel: "Password",
+          continueEmailBtn: "Continue with Email",
+          findByPhonePlaceholder: "Find registered friend by phone...",
+          findBtn: "Find",
+          createTitle: "Create Post or 24h Status",
+          destLabel: "Destination",
+          optPost: "Home Feed Post",
+          optStatus: "24-Hour Status",
+          captionLabel: "Caption / Text",
+          captionPlaceholder: "Write something...",
+          uploadDeviceLabel: "Upload Photo, Video, or Audio From Device",
+          camFilterBtn: "📷 Full-Screen Camera + Filters",
+          uploadMediaBtn: "📁 Upload Media",
+          publishBtn: "Publish Now",
+          searchFriendsPlaceholder: "Search users (number hidden until accepted)...",
+          friendRequestsTitle: "Friend Requests",
+          peopleTitle: "People on MK CHAT",
+          appThemeTitle: "App Theme (Applies Everywhere)",
+          langSectionTitle: "Language (Default: English)",
+          langFieldLabel: "App Language (Default: English)",
+          privAlertsTitle: "Privacy & Phone Alerts",
+          openPrivBtn: "Open Privacy & Sound Controls",
+          navHome: "Home",
+          navChats: "Chats",
+          navCreate: "Create",
+          navFriends: "Friends",
+          navProfile: "Profile",
+          chatInputPlaceholder: "Type a message...",
+          settingsTitle: "Themes, Privacy & Device Alerts",
+          selectThemeLabel: "Select Theme",
+          hideLastSeenLabel: "Hide Online & Last Seen Status",
+          hidePhotoLabel: "Hide Profile Photo From Non-Friends",
+          defaultShieldLabel: "Enable Chat Anti-Peep Blur by Default",
+          phoneAlertsLabel: "Phone Ring, Beep & Vibration Alerts",
+          testRingBtn: "🔔 Test Ring & Alert",
+          doneBtn: "Done",
+          statusReplyPlaceholder: "Reply to status...",
+          sendBtn: "Send",
+          snapPhotoBtn: "📸 Snap Photo",
+          recordVideoBtn: "🎥 Record Video",
+          uploadCamBtn: "📁 Upload",
+          flipCamBtn: "🔄 Flip",
+          myStatus: "My Status",
+          addStatus: "+ Status",
+          noPosts: "${t("noPosts")}",
+          noPendingReq: "${t("noPendingReq")}",
+          noOtherUsers: "${t("noOtherUsers")}",
+          addFriendsHint: "${t("addFriendsHint")}",
+          profilePicLabel: "Profile Picture",
+          savePhotoBtn: "Save Photo",
+          bioLabel: "Bio / About",
+          saveBioBtn: "Save Bio",
+          signOutBtn: "Sign Out",
+          langToast: "Language set to English"
+        },
+        ha: {
+          authSubtitle: "Shiga da Lambar Waya ko Imel / Gmail",
+          tabPhone: "Lambar Waya",
+          tabEmail: "Imel / Gmail",
+          fullNameLabel: "Cikakken Suna / Sunan Nuni",
+          phoneLabel: "Lambar Waya (tare da lambar ƙasa, misali +234... ko +227...)",
+          otpLabel: "Shigar da Lambar Sirri (OTP)",
+          phoneActionBtn: "Aika Lamba / Shiga",
+          emailLabel: "Imel / Gmail",
+          passwordLabel: "Kalmar Sirri (Password)",
+          continueEmailBtn: "Ci gaba da Imel",
+          findByPhonePlaceholder: "Nemo aboki da lambar waya...",
+          findBtn: "Nemo",
+          createTitle: "Ƙirƙiri Sabon Rubutu ko Status na Awa 24",
+          destLabel: "Inda Za A Saka",
+          optPost: "Babban Shafi (Home Feed)",
+          optStatus: "Status na Awa 24",
+          captionLabel: "Rubutu / Bayani",
+          captionPlaceholder: "Rubuta wani abu...",
+          uploadDeviceLabel: "Ɗora Hoto, Bidiyo, ko Sauti Daga Waya",
+          camFilterBtn: "📷 Kyamara + Fitilu (Filters)",
+          uploadMediaBtn: "📁 Ɗora Hoto/Bidiyo",
+          publishBtn: "Wallafa Yanzu",
+          searchFriendsPlaceholder: "Nemo mutane (lamba a ɓoye take sai an amince)...",
+          friendRequestsTitle: "Buƙatun Abota",
+          peopleTitle: "Mutane a MK CHAT",
+          appThemeTitle: "Kalolin App (Theme)",
+          langSectionTitle: "Harshe / Language",
+          langFieldLabel: "Zaɓi Harshen App",
+          privAlertsTitle: "Sirri da Ƙarar Waya",
+          openPrivBtn: "Buɗe Saitin Sirri da Ƙara",
+          navHome: "Gida",
+          navChats: "Hira",
+          navCreate: "Ƙirƙira",
+          navFriends: "Abokai",
+          navProfile: "Bayani",
+          chatInputPlaceholder: "Rubuta saƙo...",
+          settingsTitle: "Kaloli, Sirri da Sanarwar Waya",
+          selectThemeLabel: "Zaɓi Kala (Theme)",
+          hideLastSeenLabel: "Ɓoye Lokacin Ganinka a Layi (Last Seen)",
+          hidePhotoLabel: "Ɓoye Hoton Profile ga Waɗanda Ba Abokai Ba",
+          defaultShieldLabel: "Kunna Kariyar Hira (Anti-Peep Blur) Koyaushe",
+          phoneAlertsLabel: "Ƙarar Kira, Saƙo da Girgizar Waya",
+          testRingBtn: "🔔 Gwada Ƙarar Waya",
+          doneBtn: "An Gama",
+          statusReplyPlaceholder: "Mayar da martani ga status...",
+          sendBtn: "Aika",
+          snapPhotoBtn: "📸 Ɗauki Hoto",
+          recordVideoBtn: "🎥 Ɗauki Bidiyo",
+          uploadCamBtn: "📁 Ɗora",
+          flipCamBtn: "🔄 Juya",
+          myStatus: "Status Ɗina",
+          addStatus: "+ Status",
+          noPosts: "Babu wani rubutu tukuna. Danna + Ƙirƙira don wallafawa!",
+          noPendingReq: "Babu buƙatun abota a yanzu",
+          noOtherUsers: "Ba a sami sauran mutane tukuna ba.",
+          addFriendsHint: "Ƙara abokai a shafin Abokai ko nemo su da lambar waya a sama.",
+          profilePicLabel: "Hoton Profile",
+          savePhotoBtn: "Adana Hoto",
+          bioLabel: "Tarihi / Bayani A Kanka",
+          saveBioBtn: "Adana Bayani",
+          signOutBtn: "Fita Daga Asusu",
+          langToast: "An sauya harshen app zuwa Hausa"
+        },
+        fr: {
+          authSubtitle: "Connectez-vous avec votre numéro de téléphone ou Email / Gmail",
+          tabPhone: "Téléphone",
+          tabEmail: "Email / Gmail",
+          fullNameLabel: "Nom complet / Nom d'affichage",
+          phoneLabel: "Numéro de téléphone (avec indicatif, ex. +227... ou +234...)",
+          otpLabel: "Entrez le code OTP",
+          phoneActionBtn: "Envoyer le code / Se connecter",
+          emailLabel: "Email / Gmail",
+          passwordLabel: "Mot de passe",
+          continueEmailBtn: "Continuer avec l'Email",
+          findByPhonePlaceholder: "Rechercher un ami par téléphone...",
+          findBtn: "Chercher",
+          createTitle: "Créer une publication ou un Statut 24h",
+          destLabel: "Destination",
+          optPost: "Fil d'actualité (Accueil)",
+          optStatus: "Statut 24 heures",
+          captionLabel: "Légende / Texte",
+          captionPlaceholder: "Écrivez quelque chose...",
+          uploadDeviceLabel: "Importer une photo, vidéo ou audio depuis l'appareil",
+          camFilterBtn: "📷 Caméra plein écran + Filtres",
+          uploadMediaBtn: "📁 Importer média",
+          publishBtn: "Publier maintenant",
+          searchFriendsPlaceholder: "Rechercher des utilisateurs (numéro masqué)...",
+          friendRequestsTitle: "Demandes d'amis",
+          peopleTitle: "Personnes sur MK CHAT",
+          appThemeTitle: "Thème de l'application",
+          langSectionTitle: "Langue / Language",
+          langFieldLabel: "Langue de l'application",
+          privAlertsTitle: "Confidentialité et alertes",
+          openPrivBtn: "Ouvrir confidentialité et sons",
+          navHome: "Accueil",
+          navChats: "Disc.",
+          navCreate: "Créer",
+          navFriends: "Amis",
+          navProfile: "Profil",
+          chatInputPlaceholder: "Écrivez un message...",
+          settingsTitle: "Thèmes, confidentialité et alertes",
+          selectThemeLabel: "Choisir un thème",
+          hideLastSeenLabel: "Masquer le statut en ligne et vu à",
+          hidePhotoLabel: "Masquer la photo de profil aux non-amis",
+          defaultShieldLabel: "Activer le flou anti-regard par défaut",
+          phoneAlertsLabel: "Sonnerie, bip et vibration d'alerte",
+          testRingBtn: "🔔 Tester la sonnerie",
+          doneBtn: "Terminé",
+          statusReplyPlaceholder: "Répondre au statut...",
+          sendBtn: "Envoyer",
+          snapPhotoBtn: "📸 Prendre photo",
+          recordVideoBtn: "🎥 Enregistrer vidéo",
+          uploadCamBtn: "📁 Importer",
+          flipCamBtn: "🔄 Retourner",
+          myStatus: "Mon statut",
+          addStatus: "+ Statut",
+          noPosts: "Aucune publication. Appuyez sur + Créer pour partager !",
+          noPendingReq: "Aucune demande en attente",
+          noOtherUsers: "Aucun autre utilisateur trouvé.",
+          addFriendsHint: "Ajoutez des amis dans l'onglet Amis ou recherchez par numéro ci-dessus.",
+          profilePicLabel: "Photo de profil",
+          savePhotoBtn: "Enregistrer photo",
+          bioLabel: "Bio / À propos",
+          saveBioBtn: "Enregistrer bio",
+          signOutBtn: "Se déconnecter",
+          langToast: "Langue définie sur Français (French)"
+        }
+      };
+
+      function t(key) {
+        const lang = getLang();
+        return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+      }
+
+      function applyUiTranslations() {
+        const lang = getLang();
+        document.documentElement.lang = lang;
+        const setTxt = (id, key) => { const el = document.getElementById(id); if (el) el.textContent = t(key); };
+        const setPh = (id, key) => { const el = document.getElementById(id); if (el) el.placeholder = t(key); };
+
+        setTxt("authSubtitleText", "authSubtitle");
+        setTxt("tabPhone", "tabPhone");
+        setTxt("tabEmail", "tabEmail");
+        setTxt("lblFullName", "fullNameLabel");
+        setTxt("lblPhone", "phoneLabel");
+        setTxt("lblOtp", "otpLabel");
+        setTxt("phoneActionBtn", "phoneActionBtn");
+        setTxt("lblEmail", "emailLabel");
+        setTxt("lblPassword", "passwordLabel");
+        setTxt("continueEmailBtn", "continueEmailBtn");
+
+        setPh("findByPhoneInput", "findByPhonePlaceholder");
+        setTxt("findByPhoneBtn", "findBtn");
+
+        setTxt("createTitleText", "createTitle");
+        setTxt("lblCreateDest", "destLabel");
+        setTxt("optCreatePost", "optPost");
+        setTxt("optCreateStatus", "optStatus");
+        setTxt("lblCreateCaption", "captionLabel");
+        setPh("createCaption", "captionPlaceholder");
+        setTxt("lblUploadDevice", "uploadDeviceLabel");
+        setTxt("btnCamFilter", "camFilterBtn");
+        setTxt("btnUploadMedia", "uploadMediaBtn");
+        setTxt("publishBtn", "publishBtn");
+
+        setPh("searchFriendsInput", "searchFriendsPlaceholder");
+        setTxt("friendRequestsTitle", "friendRequestsTitle");
+        setTxt("peopleTitle", "peopleTitle");
+
+        setTxt("appThemeTitle", "appThemeTitle");
+        setTxt("langSectionTitle", "langSectionTitle");
+        setTxt("langFieldLabel", "langFieldLabel");
+        setTxt("privAlertsTitle", "privAlertsTitle");
+        setTxt("openPrivBtn", "openPrivBtn");
+
+        setTxt("navLabelHome", "navHome");
+        setTxt("navLabelChats", "navChats");
+        setTxt("navLabelCreate", "navCreate");
+        setTxt("navLabelFriends", "navFriends");
+        setTxt("navLabelProfile", "navProfile");
+
+        setPh("chatInput", "chatInputPlaceholder");
+
+        setTxt("settingsTitleText", "settingsTitle");
+        setTxt("lblSelectTheme", "selectThemeLabel");
+        setTxt("lblSettingsLang", "langFieldLabel");
+        setTxt("lblHideLastSeen", "hideLastSeenLabel");
+        setTxt("lblHidePhoto", "hidePhotoLabel");
+        setTxt("lblDefaultShield", "defaultShieldLabel");
+        setTxt("lblPhoneAlerts", "phoneAlertsLabel");
+        setTxt("btnTestRing", "testRingBtn");
+        setTxt("btnSettingsDone", "doneBtn");
+
+        setPh("statusReplyInput", "statusReplyPlaceholder");
+        setTxt("btnStatusSend", "sendBtn");
+
+        setTxt("btnSnapPhoto", "snapPhotoBtn");
+        setTxt("recordVideoBtn", "recordVideoBtn");
+        setTxt("btnUploadCam", "uploadCamBtn");
+        setTxt("btnFlipCam", "flipCamBtn");
+      }
+
 
       function getSavedTheme() {
         const cached = readJson(SESSION_KEY, null);
@@ -1214,7 +1492,7 @@
         cameraStream: null,
         cameraFacing: "user",
         cameraTarget: "post",
-        activeFilter: "neon",
+        activeFilter: "studio_glow",
         pendingCameraMedia: "",
         pendingCameraType: "",
         pendingProfilePhoto: "",
@@ -1294,8 +1572,12 @@
             }
           }
         } catch (_) {}
-        if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
-          try { new Notification(title, { body }); } catch (_) {}
+        if ("Notification" in window && Notification.permission === "granted") {
+          try {
+            if (document.hidden || type === "ring") {
+              new Notification(title, { body });
+            }
+          } catch (_) {}
         }
       }
 
@@ -1472,7 +1754,7 @@
       };
 
       window.setAppLanguage = function(langCode) {
-        const chosen = langCode === "ha" ? "ha" : "en";
+        const chosen = normalizeLang(langCode);
         setLangStorage(chosen);
         const s1 = document.getElementById("appLanguageSelect");
         const s2 = document.getElementById("profileLanguageSelect");
@@ -1483,7 +1765,9 @@
           cached.lang = chosen;
           writeJson(SESSION_KEY, cached);
         }
-        showToast(chosen === "ha" ? "Language set to Hausa" : "Language set to English");
+        applyUiTranslations();
+        renderAllScreens();
+        showToast(t("langToast"));
       };
 
       window.setAppTheme = async function(themeName) {
@@ -1947,6 +2231,7 @@
               createdAt: Date.now()
             };
             appState.statuses.unshift(newStatus);
+            seenRemoteStatusIds.add(newStatus.id);
             writeJson(STATUSES_KEY, appState.statuses);
             if (typeof window.__mkFirebasePublishStatus === "function") {
               window.__mkFirebasePublishStatus(newStatus);
@@ -1965,6 +2250,7 @@
               createdAt: Date.now()
             };
             appState.posts.unshift(newPost);
+            seenRemotePostIds.add(newPost.id);
             writeJson(POSTS_KEY, appState.posts);
             if (typeof window.__mkFirebasePublishPost === "function") {
               window.__mkFirebasePublishPost(newPost);
@@ -1993,7 +2279,7 @@
             <div class="status-ring ${myStatus ? "" : "seen"}">
               ${renderAvatarHtml(appState.profile, "avatar-circle", "", { showPlus: true, clickable: false, suppressRing: true })}
             </div>
-            <div class="status-name">${myStatus ? "My Status" : "+ Status"}</div>
+            <div class="status-name">${myStatus ? t("myStatus") : t("addStatus")}</div>
           </div>
         `;
         const byUser = {};
@@ -2430,6 +2716,38 @@
         };
       }
 
+      const seenRemotePostIds = new Set((appState.posts || []).map((p) => p.id));
+      const seenRemoteStatusIds = new Set((appState.statuses || []).map((s) => s.id));
+      let postsSnapshotInitialized = false;
+      let statusesSnapshotInitialized = false;
+
+      window.__mkNotifyNewPost = function(post) {
+        if (!post || !post.id || !appState.user) return;
+        if (seenRemotePostIds.has(post.id)) return;
+        seenRemotePostIds.add(post.id);
+        if (!postsSnapshotInitialized) return;
+        if (post.uid === appState.user.uid) return;
+        const author = post.authorName || getUserById(post.uid)?.name || "MK Member";
+        const preview = post.caption ? post.caption.slice(0, 70) : (post.mediaType === "video" ? "Shared a new video" : post.mediaType === "audio" ? "Shared a new audio" : "Shared a new photo");
+        triggerDeviceAlert("beep", `New Post • ${author}`, preview);
+        showToast(`📢 ${author}: ${preview}`);
+      };
+
+      window.__mkNotifyNewStatus = function(st) {
+        if (!st || !st.id || !appState.user) return;
+        if (seenRemoteStatusIds.has(st.id)) return;
+        seenRemoteStatusIds.add(st.id);
+        if (!statusesSnapshotInitialized) return;
+        if (st.uid === appState.user.uid) return;
+        const author = st.authorName || getUserById(st.uid)?.name || "MK Member";
+        const preview = st.text ? st.text.slice(0, 70) : "Posted a new 24h status";
+        triggerDeviceAlert("beep", `24h Status • ${author}`, preview);
+        showToast(`⭕ ${author}: ${preview}`);
+      };
+
+      window.__mkMarkPostsInitialized = function() { postsSnapshotInitialized = true; };
+      window.__mkMarkStatusesInitialized = function() { statusesSnapshotInitialized = true; };
+
       window.__mkReceiveInstantMessage = function(chatId, msg) {
         if (!chatId || !msg) return;
         if (!appState.chats[chatId]) appState.chats[chatId] = [];
@@ -2739,7 +3057,7 @@
 
       window.openCameraModal = async function(target = "post") {
         appState.cameraTarget = target;
-        if (!appState.activeFilter) appState.activeFilter = "neon";
+        if (!appState.activeFilter) appState.activeFilter = "studio_glow";
         document.getElementById("cameraModal").classList.add("open");
         try { history.pushState({ modal: "camera" }, ""); } catch (_) {}
         document.getElementById("filterStrip").innerHTML = FILTERS.map((f) =>
@@ -2812,6 +3130,12 @@
         const filterObj = FILTERS.find((x) => x.id === appState.activeFilter);
         if (filterObj && filterObj.css !== "none") ctx.filter = filterObj.css;
         ctx.drawImage(vid, 0, 0, width, height);
+        ctx.filter = "none";
+        const grad = ctx.createRadialGradient(width * 0.5, height * 0.45, Math.min(width, height) * 0.22, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
+        grad.addColorStop(0, "rgba(255,255,255,0.03)");
+        grad.addColorStop(1, "rgba(10,5,20,0.34)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
         const stamped = await applyWatermarkToImage(canvas.toDataURL("image/jpeg", 0.85), "MK CHAT");
         if (!checkFirestoreDataSize(stamped, "Photo")) return;
         if (appState.cameraTarget === "chat" && appState.activePeerId) {
@@ -2921,19 +3245,19 @@
             </div>
           </div>
           <div class="field-group">
-            <label class="field-label">Profile Picture</label>
+            <label class="field-label">${t("profilePicLabel")}</label>
             <div style="display:flex; gap:8px; align-items:center;">
               <input id="profilePhotoInput" type="file" accept="image/*" class="input-box" style="padding:8px;" onchange="handleProfilePhotoPick(this)" />
-              <button class="btn-secondary" type="button" onclick="saveProfilePhoto()">Save Photo</button>
+              <button class="btn-secondary" type="button" onclick="saveProfilePhoto()">${t("savePhotoBtn")}</button>
             </div>
           </div>
           <div class="field-group">
-            <label class="field-label">Bio / About</label>
+            <label class="field-label">${t("bioLabel")}</label>
             <textarea id="editBioInput" class="textarea-box" rows="2">${escapeHtml(p.bio || "")}</textarea>
           </div>
           <div style="display:flex; gap:8px;">
-            <button class="btn-primary" onclick="saveProfileBio()">Save Bio</button>
-            <button class="btn-secondary" onclick="logoutUser()">Sign Out</button>
+            <button class="btn-primary" onclick="saveProfileBio()">${t("saveBioBtn")}</button>
+            <button class="btn-secondary" onclick="logoutUser()">${t("signOutBtn")}</button>
           </div>
         `;
         const pLang = document.getElementById("profileLanguageSelect");
@@ -3001,6 +3325,7 @@
       };
 
       function renderAllScreens() {
+        try { applyUiTranslations(); } catch (_) {}
         try { renderStatusStrip(); } catch (_) {}
         try { renderHomeFeed(); } catch (_) {}
         try { renderChatsTab(); } catch (_) {}
@@ -3132,6 +3457,12 @@
           });
           onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc")), (snap) => {
             const remotePosts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            snap.docChanges().forEach((chg) => {
+              if (chg.type === "added" && typeof window.__mkNotifyNewPost === "function") {
+                window.__mkNotifyNewPost({ id: chg.doc.id, ...chg.doc.data() });
+              }
+            });
+            if (typeof window.__mkMarkPostsInitialized === "function") window.__mkMarkPostsInitialized();
             if (remotePosts.length && window.__mkAppState) {
               window.__mkAppState.posts = remotePosts;
               if (typeof window.__mkRenderAll === "function") window.__mkRenderAll();
@@ -3139,6 +3470,12 @@
           });
           onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc")), (snap) => {
             const remoteStatuses = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            snap.docChanges().forEach((chg) => {
+              if (chg.type === "added" && typeof window.__mkNotifyNewStatus === "function") {
+                window.__mkNotifyNewStatus({ id: chg.doc.id, ...chg.doc.data() });
+              }
+            });
+            if (typeof window.__mkMarkStatusesInitialized === "function") window.__mkMarkStatusesInitialized();
             if (remoteStatuses.length && window.__mkAppState) {
               window.__mkAppState.statuses = remoteStatuses;
               if (typeof window.__mkRenderAll === "function") window.__mkRenderAll();
