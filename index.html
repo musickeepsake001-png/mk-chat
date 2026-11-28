@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT v8</title>
+  <title>MK CHAT v9</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -741,7 +741,7 @@
     }
   </style>
 </head>
-<body data-theme="dark">
+<body data-theme="light">
   <div class="app-shell" id="appShell">
     <div id="toast" class="toast"></div>
     <input type="file" id="quickProfilePhotoInput" accept="image/*" style="display:none;" onchange="handleQuickProfilePhotoPick(this)" />
@@ -873,6 +873,17 @@
             </div>
           </div>
           <div class="post-card">
+            <h4 style="margin-bottom:8px;">Language (Default: English)</h4>
+          <div class="field-group">
+            <label class="field-label">App Language (Default: English)</label>
+            <select id="profileLanguageSelect" class="select-box" onchange="setAppLanguage(this.value)">
+              <option value="en">English (Default)</option>
+              <option value="ha">Hausa (Optional)</option>
+            </select>
+          </div>
+
+          </div>
+          <div class="post-card">
             <h4 style="margin-bottom:8px;">Privacy & Phone Alerts</h4>
             <button class="btn-secondary" style="width:100%;" onclick="openSettingsModal()">Open Privacy & Sound Controls</button>
           </div>
@@ -978,6 +989,15 @@
             <button class="btn-secondary" onclick="setAppTheme('royal')">Royal Gold</button>
           </div>
         </div>
+        
+        <div class="field-group">
+          <label class="field-label">Language (Default: English)</label>
+          <select id="appLanguageSelect" class="select-box" onchange="setAppLanguage(this.value)">
+            <option value="en">English (Default)</option>
+            <option value="ha">Hausa (Optional)</option>
+          </select>
+        </div>
+
         <div class="privacy-row">
           <span>Hide Online & Last Seen Status</span>
           <input type="checkbox" id="privHideLastSeen" onchange="savePrivacySettings()" />
@@ -1059,14 +1079,58 @@
 
   <script>
     (function() {
-      function showInstantToast(msg) {
+      const LANG_KEY = "mk_chat_lang";
+      const THEME_KEY = "mk_chat_theme";
+      const SESSION_KEY = "mk_chat_cached_session_v1";
+
+      function getLang() {
+        try {
+          return localStorage.getItem(LANG_KEY) === "ha" ? "ha" : "en";
+        } catch (_) {
+          return "en";
+        }
+      }
+
+      function setLangStorage(lang) {
+        try {
+          localStorage.setItem(LANG_KEY, lang === "ha" ? "ha" : "en");
+        } catch (_) {}
+      }
+
+      function showToast(msg) {
         var el = document.getElementById("toast");
         if (!el) return;
         el.textContent = msg;
         el.classList.add("show");
-        clearTimeout(showInstantToast._t);
-        showInstantToast._t = setTimeout(function() { el.classList.remove("show"); }, 2400);
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(function() { el.classList.remove("show"); }, 2400);
       }
+
+      function getSavedTheme() {
+        try {
+          var cached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+          var t = localStorage.getItem(THEME_KEY) || (cached && cached.theme) || "light";
+          return t || "light";
+        } catch (_) {
+          return "light";
+        }
+      }
+
+      function applyThemeNow(themeName) {
+        var chosen = themeName || "light";
+        try { localStorage.setItem(THEME_KEY, chosen); } catch (_) {}
+        document.body.setAttribute("data-theme", chosen);
+        try {
+          var cached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+          if (cached) {
+            cached.theme = chosen;
+            localStorage.setItem(SESSION_KEY, JSON.stringify(cached));
+          }
+        } catch (_) {}
+      }
+
+      // Apply saved theme immediately on load (default to light if none saved)
+      applyThemeNow(getSavedTheme());
 
       function buildLocalUid(seed) {
         var cleaned = String(seed || "member").toLowerCase().trim();
@@ -1082,25 +1146,27 @@
         return "mk_" + (out.slice(0, 22) || "user_01");
       }
 
-      function enterAppDirectly(nameVal, emailVal, phoneVal) {
+      function enterAppSession(nameVal, emailVal, phoneVal) {
         var cleanName = (nameVal || "").trim() || (emailVal ? emailVal.split("@")[0] : "MK Member");
         var cleanEmail = (emailVal || "").trim();
         var cleanPhone = (phoneVal || "").trim();
         var uid = buildLocalUid(cleanEmail || cleanPhone || cleanName);
+        var currentTheme = getSavedTheme();
 
         var existingCached = null;
         try {
-          existingCached = JSON.parse(localStorage.getItem("mk_chat_cached_session_v1") || "null");
+          existingCached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
         } catch (_) {}
 
         var cached = {
-          uid: (existingCached && existingCached.email && existingCached.email === cleanEmail && existingCached.uid) ? existingCached.uid : uid,
-          name: cleanName,
+          uid: (existingCached && existingCached.uid) ? existingCached.uid : uid,
+          name: cleanName || (existingCached && existingCached.name) || "MK Member",
           phone: cleanPhone || (existingCached && existingCached.phone) || "",
           email: cleanEmail || (existingCached && existingCached.email) || "",
           photoURL: (existingCached && existingCached.photoURL) || "",
           bio: (existingCached && existingCached.bio) || "MK CHAT Creator • Music & Vibes",
-          theme: localStorage.getItem("mk_chat_theme") || (existingCached && existingCached.theme) || "dark",
+          theme: currentTheme,
+          lang: getLang(),
           privacy: (existingCached && existingCached.privacy) || { hideLastSeen: false, hidePhoto: false, defaultShield: false, phoneAlerts: true },
           friends: (existingCached && existingCached.friends) || [],
           incomingRequests: (existingCached && existingCached.incomingRequests) || [],
@@ -1108,11 +1174,12 @@
         };
 
         try {
-          localStorage.setItem("mk_chat_cached_session_v1", JSON.stringify(cached));
+          localStorage.setItem(SESSION_KEY, JSON.stringify(cached));
           localStorage.setItem("mk_chat_registered", "1");
+          localStorage.setItem("mk_chat_logged_out", "0");
         } catch (_) {}
 
-        document.body.setAttribute("data-theme", cached.theme);
+        applyThemeNow(currentTheme);
 
         if (window.__mkAppState) {
           window.__mkAppState.profile = cached;
@@ -1145,7 +1212,29 @@
           try { window.__mkStartListeners(); } catch (_) {}
         }
 
-        showInstantToast("Barka da zuwa " + cleanName + "!");
+        showToast(getLang() === "ha" ? ("Barka da zuwa " + cached.name) : ("Welcome, " + cached.name));
+      }
+
+      // Restore session immediately on page load / refresh if registered and not explicitly logged out
+      function restoreSessionOnRefresh() {
+        try {
+          var loggedOut = localStorage.getItem("mk_chat_logged_out") === "1";
+          var registered = localStorage.getItem("mk_chat_registered") === "1";
+          var cached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+          if (!loggedOut && (registered || (cached && cached.uid))) {
+            enterAppSession(
+              cached && cached.name ? cached.name : "MK Member",
+              cached && cached.email ? cached.email : "",
+              cached && cached.phone ? cached.phone : ""
+            );
+          }
+        } catch (_) {}
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", restoreSessionOnRefresh);
+      } else {
+        restoreSessionOnRefresh();
       }
 
       window.handleEmailAuth = function() {
@@ -1157,22 +1246,42 @@
         var name = nameInp ? nameInp.value.trim() : "";
 
         if (!email) {
-          showInstantToast("Da fatan za a rubuta Email / Gmail");
+          showToast(getLang() === "ha" ? "Rubuta Email / Gmail" : "Please enter Email / Gmail");
           if (emailInp) emailInp.focus();
           return;
         }
         if (!pass) {
-          showInstantToast("Da fatan za a rubuta Password");
+          showToast(getLang() === "ha" ? "Rubuta Password" : "Please enter Password");
           if (passInp) passInp.focus();
           return;
         }
 
-        enterAppDirectly(name, email, "");
+        enterAppSession(name, email, "");
 
         if (typeof window.__mkFirebaseEmailAuth === "function") {
           window.__mkFirebaseEmailAuth(email, pass, name);
         }
       };
+
+      window.setAppLanguage = function(langCode) {
+        var chosen = langCode === "ha" ? "ha" : "en";
+        setLangStorage(chosen);
+        var sel = document.getElementById("appLanguageSelect");
+        if (sel) sel.value = chosen;
+        try {
+          var cached = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+          if (cached) {
+            cached.lang = chosen;
+            localStorage.setItem(SESSION_KEY, JSON.stringify(cached));
+          }
+        } catch (_) {}
+        showToast(chosen === "ha" ? "Language set to Hausa" : "Language set to English");
+      };
+
+      document.addEventListener("DOMContentLoaded", function() {
+        var sel = document.getElementById("appLanguageSelect");
+        if (sel) sel.value = getLang();
+      });
 
       document.addEventListener("keydown", function(e) {
         if (e.key === "Enter") {
@@ -1402,12 +1511,21 @@
     };
 
     window.setAppTheme = async function(themeName) {
-      document.body.setAttribute("data-theme", themeName);
-      localStorage.setItem("mk_chat_theme", themeName);
-      if (state.user) {
-        await updateDoc(doc(db, "users", state.user.uid), { theme: themeName }).catch(() => {});
+      const chosen = themeName || "light";
+      document.body.setAttribute("data-theme", chosen);
+      localStorage.setItem("mk_chat_theme", chosen);
+      if (state.profile) state.profile.theme = chosen;
+      try {
+        const cached = JSON.parse(localStorage.getItem(SESSION_CACHE_KEY) || "null");
+        if (cached) {
+          cached.theme = chosen;
+          localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(cached));
+        }
+      } catch (_) {}
+      if (state.user && state.user.uid && !state.user.uid.startsWith("mk_")) {
+        await updateDoc(doc(db, "users", state.user.uid), { theme: chosen }).catch(() => {});
       }
-      showToast(`Theme switched to ${themeName}`);
+      showToast(`Theme switched to ${chosen}`);
     };
 
     const savedTheme = localStorage.getItem("mk_chat_theme");
@@ -1431,6 +1549,7 @@
       document.getElementById("privHidePhoto").checked = !!savedPrivacy.hidePhoto;
       document.getElementById("privDefaultShield").checked = !!savedPrivacy.defaultShield;
       document.getElementById("privPhoneAlerts").checked = savedPrivacy.phoneAlerts !== false;
+      try { var lSel = document.getElementById("appLanguageSelect"); if (lSel) lSel.value = localStorage.getItem("mk_chat_lang") || "en"; } catch (_) {}
       document.getElementById("settingsModal").classList.add("open");
       history.pushState({ modal: "settings" }, "");
     };
@@ -1533,7 +1652,7 @@
         bio: "MK CHAT Creator • Music & Vibes",
         online: !savedPrivacy.hideLastSeen,
         lastSeen: Date.now(),
-        theme: localStorage.getItem("mk_chat_theme") || "dark",
+        theme: localStorage.getItem("mk_chat_theme") || "light",
         privacy: savedPrivacy,
         friends: [],
         incomingRequests: [],
@@ -1560,10 +1679,9 @@
           online: !mergedPrivacy.hideLastSeen
         });
       }
-      if (state.profile.theme) {
-        document.body.setAttribute("data-theme", state.profile.theme);
-        localStorage.setItem("mk_chat_theme", state.profile.theme);
-      }
+      const activeTheme = localStorage.getItem("mk_chat_theme") || state.profile.theme || "light";
+      document.body.setAttribute("data-theme", activeTheme);
+      localStorage.setItem("mk_chat_theme", activeTheme);
       if (!firebaseUser.displayName && state.profile.name) {
         await updateProfile(firebaseUser, { displayName: state.profile.name }).catch(() => {});
       }
@@ -1597,6 +1715,14 @@
           applyCachedSessionImmediate();
           startRealtimeListeners();
           return;
+        }
+        if (localStorage.getItem("mk_chat_logged_out") !== "1") {
+          const fallbackCached = loadCachedSession();
+          if (fallbackCached && fallbackCached.uid) {
+            applyCachedSessionImmediate();
+            startRealtimeListeners();
+            return;
+          }
         }
         state.user = null;
         document.getElementById("mainApp").style.display = "none";
@@ -1801,12 +1927,12 @@
           <button class="btn-secondary" onclick="closeAvatarChoiceModal()">✕</button>
         </div>
         <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">
-          Me kake so ka duba?
+          What would you like to view?
         </p>
         <div style="display:flex; flex-direction:column; gap:10px;">
-          <button class="btn-primary" onclick="closeAvatarChoiceModal(); openStatusForUser('${uid}')">⭕ Kalli Status (24h)</button>
+          <button class="btn-primary" onclick="closeAvatarChoiceModal(); openStatusForUser('${uid}')">⭕ View Status (24h)</button>
           <button class="btn-secondary" style="padding:12px; font-size:14px;" onclick="closeAvatarChoiceModal(); openFullProfilePhoto('${uid}')">
-            🖼️ ${canViewPic ? "Buɗe Hoton Profile (Full Screen)" : "Hoton Profile"}
+            🖼️ ${canViewPic ? "Open Profile Photo (Full Screen)" : "Profile Photo"}
           </button>
         </div>
       `;
@@ -1826,9 +1952,9 @@
 
       if (!canViewPic) {
         if (isMe) {
-          showToast("Ba ka sanya hoton profile ba tukuna — danna ➕ don sanyawa");
+          showToast("No profile photo set yet — tap ➕ to add one");
         } else {
-          showToast(u.privacy?.hidePhoto && !isFriend(uid) ? "Hoton profile yana ɓoye ga waɗanda ba abokai ba" : "Babu hoton profile");
+          showToast(u.privacy?.hidePhoto && !isFriend(uid) ? "Profile photo is hidden for non-friends" : "No profile photo");
         }
         return;
       }
@@ -1840,8 +1966,8 @@
         </div>
         <img src="${u.photoURL}" alt="${escapeHtml(u.name || "Profile")}" class="full-photo-img" />
         <div style="display:flex; gap:8px; margin-top:8px;">
-          ${isMe ? `<button class="btn-primary" style="flex:1;" onclick="closeFullPhotoModal(); triggerQuickProfilePhotoPick()">➕ Sauya Hoto</button>` : ""}
-          <button class="btn-secondary" style="flex:1;" onclick="downloadWithWatermark('${u.photoURL}', false, 'MK-Profile')">⬇ Sauke Hoto</button>
+          ${isMe ? `<button class="btn-primary" style="flex:1;" onclick="closeFullPhotoModal(); triggerQuickProfilePhotoPick()">➕ Change Photo</button>` : ""}
+          <button class="btn-secondary" style="flex:1;" onclick="downloadWithWatermark('${u.photoURL}', false, 'MK-Profile')">⬇ Download Photo</button>
         </div>
       `;
       document.getElementById("fullPhotoModal").classList.add("open");
@@ -1863,7 +1989,7 @@
       const ringClass = hasStatusRing ? " has-status-ring" : "";
       const plusClass = sizeClass === "avatar-circle" || extraStyle.includes("width:60px") ? "profile-plus-btn lg" : "profile-plus-btn";
       const plusHtml = showPlus
-        ? `<button type="button" class="${plusClass}" title="Sauya Hoton Profile" onclick="triggerQuickProfilePhotoPick(event)">➕</button>`
+        ? `<button type="button" class="${plusClass}" title="Sauya Profile Photo" onclick="triggerQuickProfilePhotoPick(event)">➕</button>`
         : "";
 
       const safeStyle = extraStyle
@@ -2710,8 +2836,8 @@
         <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${isFriend(uid) && u.phone ? escapeHtml(u.phone) : "🔒 Hidden until friend"}</p>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${uid !== state.user?.uid ? `<button class="btn-primary" onclick="closeUserPopup(); openChatRoom('${uid}')">Message</button>` : ""}
-          ${canViewPic ? `<button class="btn-secondary" onclick="closeUserPopup(); openFullProfilePhoto('${uid}')">🖼️ Duba Hoton Profile</button>` : ""}
-          ${hasStatus ? `<button class="btn-secondary" onclick="closeUserPopup(); openStatusForUser('${uid}')">⭕ Kalli Status</button>` : ""}
+          ${canViewPic ? `<button class="btn-secondary" onclick="closeUserPopup(); openFullProfilePhoto('${uid}')">🖼️ Duba Profile Photo</button>` : ""}
+          ${hasStatus ? `<button class="btn-secondary" onclick="closeUserPopup(); openStatusForUser('${uid}')">⭕ View Status</button>` : ""}
         </div>
       `;
       document.getElementById("userPopupModal").classList.add("open");
@@ -2801,6 +2927,7 @@
       }
       clearCachedSession();
       localStorage.removeItem("mk_chat_registered");
+      localStorage.setItem("mk_chat_logged_out", "1");
       state.listenersStarted = false;
       await signOut(auth).catch(() => {});
       state.user = null;
