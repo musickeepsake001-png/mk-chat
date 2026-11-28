@@ -1034,7 +1034,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getAuth, setPersistence, browserLocalPersistence, RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -1049,6 +1049,72 @@
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
+
+    const SESSION_CACHE_KEY = "mk_chat_cached_session_v1";
+
+    function loadCachedSession() {
+      try {
+        return JSON.parse(localStorage.getItem(SESSION_CACHE_KEY) || "null");
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function saveCachedSession(userObj, profileObj) {
+      if (!userObj) return;
+      try {
+        const cached = {
+          uid: userObj.uid,
+          name: (profileObj && profileObj.name) || userObj.displayName || "MK Member",
+          phone: (profileObj && profileObj.phone) || userObj.phoneNumber || "",
+          email: (profileObj && profileObj.email) || userObj.email || "",
+          photoURL: (profileObj && profileObj.photoURL) || userObj.photoURL || "",
+          bio: (profileObj && profileObj.bio) || "MK CHAT Creator • Music & Vibes",
+          theme: (profileObj && profileObj.theme) || localStorage.getItem("mk_chat_theme") || "dark",
+          privacy: Object.assign({}, DEFAULT_PRIVACY, savedPrivacy, (profileObj && profileObj.privacy) || {}),
+          friends: (profileObj && profileObj.friends) || [],
+          incomingRequests: (profileObj && profileObj.incomingRequests) || [],
+          outgoingRequests: (profileObj && profileObj.outgoingRequests) || []
+        };
+        localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(cached));
+        localStorage.setItem("mk_chat_registered", "1");
+      } catch (_) {}
+    }
+
+    function clearCachedSession() {
+      try {
+        localStorage.removeItem(SESSION_CACHE_KEY);
+      } catch (_) {}
+    }
+
+    function applyCachedSessionImmediate() {
+      const cached = loadCachedSession();
+      if (!cached || !cached.uid) return false;
+      savedPrivacy = Object.assign({}, DEFAULT_PRIVACY, savedPrivacy, cached.privacy || {});
+      state.privacyShield = !!savedPrivacy.defaultShield;
+      state.profile = cached;
+      if (!state.user) {
+        state.user = {
+          uid: cached.uid,
+          displayName: cached.name,
+          phoneNumber: cached.phone,
+          email: cached.email,
+          photoURL: cached.photoURL
+        };
+      }
+      if (cached.theme) {
+        document.body.setAttribute("data-theme", cached.theme);
+        localStorage.setItem("mk_chat_theme", cached.theme);
+      }
+      document.getElementById("authScreen").style.display = "none";
+      document.getElementById("mainApp").style.display = "block";
+      applyShieldStateToUi();
+      renderProfileTab();
+      return true;
+    }
+
+    setPersistence(auth, browserLocalPersistence).catch(() => {});
+    applyCachedSessionImmediate();
 
     const DEFAULT_PRIVACY = { hideLastSeen: false, hidePhoto: false, defaultShield: false, phoneAlerts: true };
     let savedPrivacy = Object.assign(
@@ -1338,17 +1404,37 @@
       if (!firebaseUser.displayName && state.profile.name) {
         await updateProfile(firebaseUser, { displayName: state.profile.name }).catch(() => {});
       }
+      saveCachedSession(firebaseUser, state.profile);
     }
 
+    let authSettledOnce = false;
     onAuthStateChanged(auth, async (user) => {
       if (user) {
+        authSettledOnce = true;
         localStorage.setItem("mk_chat_registered", "1");
         state.user = user;
-        await ensureUserDoc(user);
+        saveCachedSession(user, state.profile);
         document.getElementById("authScreen").style.display = "none";
         document.getElementById("mainApp").style.display = "block";
+        if (!history.state || !history.state.screen) {
+          history.replaceState({ screen: getCurrentActiveScreen() }, "", "#" + getCurrentActiveScreen());
+        }
         startRealtimeListeners();
+        await ensureUserDoc(user).catch(() => {});
       } else {
+        const cached = loadCachedSession();
+        if (!authSettledOnce && cached && cached.uid) {
+          authSettledOnce = true;
+          applyCachedSessionImmediate();
+          startRealtimeListeners();
+          return;
+        }
+        authSettledOnce = true;
+        if (cached && cached.uid && localStorage.getItem("mk_chat_registered") === "1") {
+          applyCachedSessionImmediate();
+          startRealtimeListeners();
+          return;
+        }
         state.user = null;
         document.getElementById("mainApp").style.display = "none";
         document.getElementById("authScreen").style.display = "block";
@@ -1364,6 +1450,7 @@
         const me = state.users.find((u) => u.uid === state.user.uid);
         if (me) {
           state.profile = me;
+          saveCachedSession(state.user, me);
           if (me.privacy) {
             savedPrivacy = Object.assign({}, DEFAULT_PRIVACY, me.privacy);
             localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
@@ -1403,23 +1490,66 @@
       }
     };
 
-    window.addEventListener("popstate", () => {
+    function getCurrentActiveScreen() {
+      const activeEl = document.querySelector(".screen.active");
+      if (!activeEl || !activeEl.id) return "home";
+      return activeEl.id.replace("screen-", "");
+    }
+
+    function activateScreenOnly(screenName) {
+      const valid = ["home", "chats", "create", "friends", "profile"];
+      const targetName = valid.includes(screenName) ? screenName : "home";
+      document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+      const target = document.getElementById("screen-" + targetName);
+      if (target) target.classList.add("active");
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === targetName));
+    }
+
+    window.addEventListener("popstate", (event) => {
       if (document.getElementById("cameraModal").classList.contains("open")) {
         closeCameraModal(false);
-      } else if (document.getElementById("settingsModal").classList.contains("open")) {
+        return;
+      }
+      if (document.getElementById("settingsModal").classList.contains("open")) {
         closeSettingsModal(false);
-      } else if (document.getElementById("fullPhotoModal").classList.contains("open")) {
+        return;
+      }
+      if (document.getElementById("fullPhotoModal").classList.contains("open")) {
         closeFullPhotoModal(false);
-      } else if (document.getElementById("avatarChoiceModal").classList.contains("open")) {
+        return;
+      }
+      if (document.getElementById("avatarChoiceModal").classList.contains("open")) {
         closeAvatarChoiceModal(false);
-      } else if (document.getElementById("chatRoom").classList.contains("open")) {
+        return;
+      }
+      if (document.getElementById("chatRoom").classList.contains("open")) {
         closeChatRoom(false);
-      } else if (document.getElementById("statusModal").classList.contains("open")) {
+        return;
+      }
+      if (document.getElementById("statusModal").classList.contains("open")) {
         closeStatusModal(false);
-      } else if (document.getElementById("userPopupModal").classList.contains("open")) {
+        return;
+      }
+      if (document.getElementById("userPopupModal").classList.contains("open")) {
         closeUserPopup(false);
-      } else {
-        openScreen("home", false);
+        return;
+      }
+
+      const stateScreen = event.state && event.state.screen;
+      if (stateScreen) {
+        activateScreenOnly(stateScreen);
+        return;
+      }
+
+      const hashScreen = (window.location.hash || "").replace("#", "");
+      if (hashScreen) {
+        activateScreenOnly(hashScreen);
+        return;
+      }
+
+      const cur = getCurrentActiveScreen();
+      if (cur !== "home") {
+        activateScreenOnly("home");
       }
     });
 
@@ -2506,7 +2636,14 @@
       if (state.user) {
         await updateDoc(doc(db, "users", state.user.uid), { online: false, lastSeen: Date.now() }).catch(() => {});
       }
-      await signOut(auth);
+      clearCachedSession();
+      localStorage.removeItem("mk_chat_registered");
+      state.listenersStarted = false;
+      await signOut(auth).catch(() => {});
+      state.user = null;
+      state.profile = null;
+      document.getElementById("mainApp").style.display = "none";
+      document.getElementById("authScreen").style.display = "block";
     };
   </script>
 </body>
