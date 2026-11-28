@@ -578,7 +578,6 @@
       padding: 18px;
     }
 
-    /* FULL SCREEN CAMERA */
     .camera-fullscreen-overlay {
       position: fixed;
       inset: 0;
@@ -783,7 +782,7 @@
               <button type="button" class="btn-secondary" style="flex:1;" onclick="openCameraModal('create')">📷 Full-Screen Camera + Filters</button>
               <button type="button" class="btn-secondary" style="flex:1;" onclick="triggerCreateGalleryPick()">📁 Upload Media</button>
             </div>
-            <button class="btn-primary" onclick="publishContent()">Publish Now</button>
+            <button class="btn-primary" id="publishBtn" onclick="publishContent()">Publish Now</button>
           </div>
         </section>
 
@@ -843,7 +842,7 @@
       <header class="top-header">
         <div class="user-row" onclick="openUserPopup(activePeerId)">
           <button class="icon-btn" onclick="event.stopPropagation(); closeChatRoom()">←</button>
-          <div class="mini-avatar" id="chatPeerAvatar">U</div>
+          <div id="chatPeerAvatarWrap"><div class="mini-avatar" id="chatPeerAvatar">U</div></div>
           <div>
             <div id="chatPeerName" style="font-weight:700; font-size:15px;">User</div>
             <div id="chatPeerStatus" style="font-size:11px; color:var(--text-muted);">Offline</div>
@@ -853,7 +852,7 @@
           <button class="icon-btn" id="privacyShieldBtn" title="Anti-Peep Privacy Shield" onclick="togglePrivacyShield()">🛡️</button>
           <button class="icon-btn" title="Audio Call" onclick="startCall('audio')">📞</button>
           <button class="icon-btn" title="Video Call" onclick="startCall('video')">📹</button>
-          <button class="icon-btn" title="Disappearing Messages" onclick="toggleDisappearing()">⏳</button>
+          <button class="icon-btn" id="disappearBtn" title="Disappearing Messages" onclick="toggleDisappearing()">⏳</button>
         </div>
       </header>
 
@@ -1000,20 +999,25 @@
       projectId: "mk-chat-fb502",
       storageBucket: "mk-chat-fb502.firebasestorage.app",
       messagingSenderId: "490347870604",
-      appId: "1:490347870604:web:24dc1752aa8c6821473ea9",
-      measurementId: "G-LVTSJ4808V"
+      appId: "1:490347870604:web:24dc1752aa8c6821473ea9"
     };
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
 
-    const savedPrivacy = JSON.parse(localStorage.getItem("mk_chat_privacy") || "null") || {
+    const DEFAULT_PRIVACY = {
       hideLastSeen: false,
       hidePhoto: false,
       defaultShield: false,
       phoneAlerts: true
     };
+
+    let savedPrivacy = Object.assign(
+      {},
+      DEFAULT_PRIVACY,
+      JSON.parse(localStorage.getItem("mk_chat_privacy") || "{}")
+    );
 
     const state = {
       user: null,
@@ -1040,7 +1044,10 @@
       statusQueue: [],
       statusIndex: 0,
       statusTimer: null,
-      lastNotifiedMsgId: null
+      notifiedMsgIds: new Set(),
+      markedReadMsgIds: new Set(),
+      isPublishing: false,
+      listenersStarted: false
     };
 
     const FILTERS = [
@@ -1055,11 +1062,22 @@
 
     const EMOJIS = ["😀", "😂", "❤️", "🔥", "🎶", "👏", "😍", "🙏", "💯", "✨", "🥳", "😢"];
 
+    function escapeHtml(str) {
+      if (!str) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function showToast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
       el.classList.add("show");
-      setTimeout(() => el.classList.remove("show"), 2400);
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2400);
     }
 
     function triggerDeviceAlert(type = "beep", title = "MK CHAT", body = "New alert") {
@@ -1071,35 +1089,37 @@
       } catch (_) {}
 
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const playTone = (freq, startOffset, dur) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = type === "ring" ? "triangle" : "sine";
-          osc.frequency.value = freq;
-          gain.gain.value = 0.14;
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(ctx.currentTime + startOffset);
-          osc.stop(ctx.currentTime + startOffset + dur);
-        };
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const playTone = (freq, startOffset, dur) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = type === "ring" ? "triangle" : "sine";
+            osc.frequency.value = freq;
+            gain.gain.value = 0.14;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(ctx.currentTime + startOffset);
+            osc.stop(ctx.currentTime + startOffset + dur);
+          };
 
-        if (type === "ring") {
-          playTone(587.33, 0, 0.22);
-          playTone(783.99, 0.24, 0.22);
-          playTone(987.77, 0.48, 0.32);
-          playTone(783.99, 0.85, 0.28);
-        } else {
-          playTone(740, 0, 0.14);
-          setTimeout(() => ctx.close().catch(() => {}), 300);
-          return;
+          if (type === "ring") {
+            playTone(587.33, 0, 0.22);
+            playTone(783.99, 0.24, 0.22);
+            playTone(987.77, 0.48, 0.32);
+            playTone(783.99, 0.85, 0.28);
+            setTimeout(() => ctx.close().catch(() => {}), 1300);
+          } else {
+            playTone(740, 0, 0.14);
+            setTimeout(() => ctx.close().catch(() => {}), 300);
+          }
         }
-        setTimeout(() => ctx.close().catch(() => {}), 1300);
       } catch (_) {}
 
       if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
         try {
-          new Notification(title, { body, icon: "icon-192.png" });
+          new Notification(title, { body });
         } catch (_) {}
       }
     }
@@ -1130,6 +1150,17 @@
       document.body.setAttribute("data-theme", savedTheme);
     }
 
+    function applyShieldStateToUi() {
+      const room = document.getElementById("chatRoom");
+      room.classList.toggle("shield-blur", !!state.privacyShield);
+      if (!state.privacyShield) {
+        state.peekActive = false;
+        room.classList.remove("peek-active");
+      }
+      document.getElementById("privacyShieldBtn").classList.toggle("active", !!state.privacyShield);
+      document.getElementById("shieldPeekBar").style.display = state.privacyShield ? "flex" : "none";
+    }
+
     window.openSettingsModal = function() {
       document.getElementById("privHideLastSeen").checked = !!savedPrivacy.hideLastSeen;
       document.getElementById("privHidePhoto").checked = !!savedPrivacy.hidePhoto;
@@ -1145,22 +1176,22 @@
     };
 
     window.savePrivacySettings = async function() {
-      savedPrivacy.hideLastSeen = document.getElementById("privHideLastSeen").checked;
-      savedPrivacy.hidePhoto = document.getElementById("privHidePhoto").checked;
-      savedPrivacy.defaultShield = document.getElementById("privDefaultShield").checked;
-      savedPrivacy.phoneAlerts = document.getElementById("privPhoneAlerts").checked;
+      savedPrivacy = {
+        hideLastSeen: document.getElementById("privHideLastSeen").checked,
+        hidePhoto: document.getElementById("privHidePhoto").checked,
+        defaultShield: document.getElementById("privDefaultShield").checked,
+        phoneAlerts: document.getElementById("privPhoneAlerts").checked
+      };
       localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
 
-      state.privacyShield = savedPrivacy.defaultShield;
-      const room = document.getElementById("chatRoom");
-      room.classList.toggle("shield-blur", state.privacyShield);
-      document.getElementById("privacyShieldBtn").classList.toggle("active", state.privacyShield);
-      document.getElementById("shieldPeekBar").style.display = state.privacyShield ? "flex" : "none";
+      state.privacyShield = !!savedPrivacy.defaultShield;
+      applyShieldStateToUi();
 
       if (state.user) {
         await updateDoc(doc(db, "users", state.user.uid), {
           privacy: savedPrivacy,
-          online: !savedPrivacy.hideLastSeen
+          online: !savedPrivacy.hideLastSeen,
+          lastSeen: Date.now()
         }).catch(() => {});
       }
       showToast("Privacy settings updated");
@@ -1206,6 +1237,9 @@
           localStorage.setItem("mk_chat_registered", "1");
         }
       } catch (err) {
+        state.phoneConfirmation = null;
+        document.getElementById("otpBox").style.display = "none";
+        document.getElementById("phoneActionBtn").textContent = "Send Code / Sign In";
         showToast(err.message || "Phone sign-in failed");
       }
     };
@@ -1247,24 +1281,35 @@
         incomingRequests: [],
         outgoingRequests: []
       };
+
       if (!snap.exists()) {
         await setDoc(ref, baseData);
         state.profile = baseData;
       } else {
         const existing = snap.data();
-        const mergedPrivacy = { ...savedPrivacy, ...(existing.privacy || {}) };
+        const mergedPrivacy = Object.assign({}, DEFAULT_PRIVACY, savedPrivacy, existing.privacy || {});
+        savedPrivacy = mergedPrivacy;
+        localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
+        state.privacyShield = !!savedPrivacy.defaultShield;
+        applyShieldStateToUi();
+
         await updateDoc(ref, {
           online: !mergedPrivacy.hideLastSeen,
           lastSeen: Date.now(),
           name: existing.name || displayName,
           privacy: mergedPrivacy
         });
-        state.profile = { ...baseData, ...existing, privacy: mergedPrivacy, online: !mergedPrivacy.hideLastSeen };
+        state.profile = Object.assign({}, baseData, existing, {
+          privacy: mergedPrivacy,
+          online: !mergedPrivacy.hideLastSeen
+        });
       }
+
       if (state.profile.theme) {
         document.body.setAttribute("data-theme", state.profile.theme);
+        localStorage.setItem("mk_chat_theme", state.profile.theme);
       }
-      if (!firebaseUser.displayName) {
+      if (!firebaseUser.displayName && state.profile.name) {
         await updateProfile(firebaseUser, { displayName: state.profile.name }).catch(() => {});
       }
     }
@@ -1285,10 +1330,20 @@
     });
 
     function startRealtimeListeners() {
+      if (state.listenersStarted) return;
+      state.listenersStarted = true;
+
       onSnapshot(collection(db, "users"), (snap) => {
+        if (!state.user) return;
         state.users = snap.docs.map((d) => d.data());
         const me = state.users.find((u) => u.uid === state.user.uid);
-        if (me) state.profile = me;
+        if (me) {
+          state.profile = me;
+          if (me.privacy) {
+            savedPrivacy = Object.assign({}, DEFAULT_PRIVACY, me.privacy);
+            localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
+          }
+        }
         renderFriendsTab();
         renderChatsTab();
         renderProfileTab();
@@ -1296,11 +1351,13 @@
       });
 
       onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc")), (snap) => {
+        if (!state.user) return;
         state.posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderHomeFeed();
       });
 
       onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc")), (snap) => {
+        if (!state.user) return;
         const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
         state.statuses = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
@@ -1311,7 +1368,8 @@
 
     window.openScreen = function(screenName, pushHist = true) {
       document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
-      document.getElementById("screen-" + screenName).classList.add("active");
+      const target = document.getElementById("screen-" + screenName);
+      if (target) target.classList.add("active");
       document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === screenName));
       if (pushHist) {
         history.pushState({ screen: screenName }, "", "#" + screenName);
@@ -1338,7 +1396,7 @@
       if (userObj?.privacy?.hideLastSeen) return "Last seen hidden";
       const ts = userObj?.lastSeen;
       if (!ts) return "Offline";
-      const diffMs = Date.now() - ts;
+      const diffMs = Math.max(0, Date.now() - ts);
       const mins = Math.floor(diffMs / 60000);
       const hrs = Math.floor(diffMs / 3600000);
       const dateStr = new Date(ts).toLocaleDateString();
@@ -1362,9 +1420,10 @@
     }
 
     function renderAvatarHtml(userObj, sizeClass = "mini-avatar", extraStyle = "") {
-      const initial = (userObj?.name || "U")[0].toUpperCase();
+      const safeName = escapeHtml(userObj?.name || "User");
+      const initial = escapeHtml((userObj?.name || "U")[0].toUpperCase());
       if (canSeeUserPhoto(userObj)) {
-        return `<img src="${userObj.photoURL}" alt="${userObj.name || "User"}" class="${sizeClass}" style="${extraStyle}" />`;
+        return `<img src="${userObj.photoURL}" alt="${safeName}" class="${sizeClass}" style="${extraStyle}" />`;
       }
       return `<div class="${sizeClass}" style="${extraStyle}">${initial}</div>`;
     }
@@ -1375,6 +1434,32 @@
         reader.onload = () => resolve(reader.result);
         reader.onerror = reject;
         reader.readAsDataURL(file);
+      });
+    }
+
+    async function compressImageDataUrl(dataUrl, maxDim = 900, quality = 0.78) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
       });
     }
 
@@ -1392,30 +1477,54 @@
           ctx.font = `bold ${fontSize}px sans-serif`;
           const textWidth = ctx.measureText(labelText).width;
           ctx.fillStyle = "rgba(20, 9, 29, 0.72)";
-          ctx.fillRect(canvas.width - textWidth - pad * 2, canvas.height - fontSize - pad * 1.8, textWidth + pad * 1.4, fontSize + pad);
+          ctx.fillRect(
+            canvas.width - textWidth - pad * 2,
+            canvas.height - fontSize - pad * 1.8,
+            textWidth + pad * 1.4,
+            fontSize + pad
+          );
           ctx.fillStyle = "#ffffff";
           ctx.fillText(labelText, canvas.width - textWidth - pad * 1.3, canvas.height - pad * 1.1);
-          resolve(canvas.toDataURL("image/png"));
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
         };
+        img.onerror = () => resolve(dataUrl);
         img.src = dataUrl;
       });
     }
 
+    function checkFirestoreDataSize(dataUrl, label = "Media") {
+      if (!dataUrl) return true;
+      const approxBytes = Math.ceil((dataUrl.length * 3) / 4);
+      if (approxBytes > 880000) {
+        showToast(`${label} too large for database (keep under ~850KB)`);
+        return false;
+      }
+      return true;
+    }
+
     window.downloadWithWatermark = async function(mediaSrc, isVideo = false, title = "MK-CHAT") {
       if (!mediaSrc) return showToast("No media to save");
-      if (!isVideo && mediaSrc.startsWith("data:image")) {
-        const stamped = await applyWatermarkToImage(mediaSrc, "MK CHAT");
-        const a = document.createElement("a");
-        a.href = stamped;
-        a.download = `${title}-MK-CHAT.png`;
-        a.click();
-        showToast("Downloaded with MK CHAT watermark");
-      } else {
-        const a = document.createElement("a");
-        a.href = mediaSrc;
-        a.download = `${title}-MK-CHAT`;
-        a.click();
-        showToast("File download started");
+      try {
+        if (!isVideo && mediaSrc.startsWith("data:image")) {
+          const stamped = await applyWatermarkToImage(mediaSrc, "MK CHAT");
+          const a = document.createElement("a");
+          a.href = stamped;
+          a.download = `${title}-MK-CHAT.jpg`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showToast("Downloaded with MK CHAT watermark");
+        } else {
+          const a = document.createElement("a");
+          a.href = mediaSrc;
+          a.download = isVideo ? `${title}-MK-CHAT.webm` : `${title}-MK-CHAT`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showToast("File download started");
+        }
+      } catch (_) {
+        showToast("Download could not complete");
       }
     };
 
@@ -1426,8 +1535,15 @@
     window.handleCreateFileChange = async function(input) {
       if (!input.files || !input.files[0]) return;
       const f = input.files[0];
-      const dataUrl = await fileToDataUrl(f);
+      let dataUrl = await fileToDataUrl(f);
       const mType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
+      if (mType === "image") {
+        dataUrl = await compressImageDataUrl(dataUrl);
+      }
+      if (!checkFirestoreDataSize(dataUrl, "File")) {
+        input.value = "";
+        return;
+      }
       state.pendingCameraMedia = dataUrl;
       state.pendingCameraType = mType;
       renderCreatePreview();
@@ -1449,6 +1565,7 @@
     }
 
     window.publishContent = async function() {
+      if (state.isPublishing || !state.user) return;
       const dest = document.getElementById("createType").value;
       const caption = document.getElementById("createCaption").value.trim();
       const fileInput = document.getElementById("createFileInput");
@@ -1459,44 +1576,66 @@
         const f = fileInput.files[0];
         mediaData = await fileToDataUrl(f);
         mediaType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
+        if (mediaType === "image") {
+          mediaData = await compressImageDataUrl(mediaData);
+        }
       }
 
       if (!caption && !mediaData) return showToast("Add text or media first");
+      if (!checkFirestoreDataSize(mediaData, "Media")) return;
 
-      if (dest === "status") {
-        await addDoc(collection(db, "statuses"), {
-          uid: state.user.uid,
-          authorName: state.profile.name,
-          text: caption,
-          mediaData,
-          mediaType,
-          views: [],
-          createdAt: Date.now()
-        });
-        showToast("24h Status posted");
-      } else {
-        await addDoc(collection(db, "posts"), {
-          uid: state.user.uid,
-          authorName: state.profile.name,
-          caption,
-          mediaData,
-          mediaType,
-          likes: [],
-          createdAt: Date.now()
-        });
-        showToast("Post published");
+      const btn = document.getElementById("publishBtn");
+      state.isPublishing = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Publishing...";
       }
 
-      document.getElementById("createCaption").value = "";
-      fileInput.value = "";
-      state.pendingCameraMedia = "";
-      state.pendingCameraType = "";
-      renderCreatePreview();
-      openScreen("home");
+      try {
+        if (dest === "status") {
+          await addDoc(collection(db, "statuses"), {
+            uid: state.user.uid,
+            authorName: state.profile?.name || "MK Member",
+            text: caption,
+            mediaData,
+            mediaType,
+            views: [],
+            createdAt: Date.now()
+          });
+          showToast("24h Status posted");
+        } else {
+          await addDoc(collection(db, "posts"), {
+            uid: state.user.uid,
+            authorName: state.profile?.name || "MK Member",
+            caption,
+            mediaData,
+            mediaType,
+            likes: [],
+            createdAt: Date.now()
+          });
+          showToast("Post published");
+        }
+
+        document.getElementById("createCaption").value = "";
+        fileInput.value = "";
+        state.pendingCameraMedia = "";
+        state.pendingCameraType = "";
+        renderCreatePreview();
+        openScreen("home");
+      } catch (err) {
+        showToast(err.message || "Failed to publish");
+      } finally {
+        state.isPublishing = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Publish Now";
+        }
+      }
     };
 
     function renderStatusStrip() {
       const strip = document.getElementById("statusStrip");
+      if (!state.user) return;
       const myStatus = state.statuses.find((s) => s.uid === state.user.uid);
       let html = `
         <div class="status-item" onclick="${myStatus ? `openStatusForUser('${state.user.uid}')` : `openScreen('create')`}">
@@ -1524,7 +1663,7 @@
             <div class="status-ring ${allSeen ? "seen" : ""}">
               ${renderAvatarHtml(u, "avatar-circle")}
             </div>
-            <div class="status-name">${u.name}</div>
+            <div class="status-name">${escapeHtml(u.name)}</div>
           </div>
         `;
       });
@@ -1538,7 +1677,7 @@
       state.statusIndex = 0;
       document.getElementById("statusModal").classList.add("open");
       history.pushState({ modal: "status" }, "");
-      showCurrentStatusItem();
+      await showCurrentStatusItem();
     };
 
     async function showCurrentStatusItem() {
@@ -1560,7 +1699,7 @@
         bodyHtml += `<img src="${item.mediaData}" class="post-media" />`;
       }
       if (item.text) {
-        bodyHtml += `<p style="margin-top:8px;">${item.text}</p>`;
+        bodyHtml += `<p style="margin-top:8px;">${escapeHtml(item.text)}</p>`;
       }
       document.getElementById("statusViewerBody").innerHTML = bodyHtml;
 
@@ -1587,6 +1726,7 @@
 
     function renderHomeFeed() {
       const feed = document.getElementById("homeFeedList");
+      if (!state.user) return;
       if (!state.posts.length) {
         feed.innerHTML = `<div class="post-card" style="text-align:center; color:var(--text-muted);">No posts yet. Tap + Create to share!</div>`;
         return;
@@ -1610,13 +1750,13 @@
               <div class="user-row" onclick="openUserPopup('${p.uid}')">
                 ${renderAvatarHtml(u, "mini-avatar")}
                 <div>
-                  <div style="font-weight:700; font-size:14px;">${u.name}</div>
+                  <div style="font-weight:700; font-size:14px;">${escapeHtml(u.name)}</div>
                   <div style="font-size:11px; color:var(--text-muted);">${new Date(p.createdAt || Date.now()).toLocaleString()}</div>
                 </div>
               </div>
-              <button class="btn-secondary" onclick="openChatRoom('${p.uid}')">Chat</button>
+              ${p.uid !== state.user.uid ? `<button class="btn-secondary" onclick="openChatRoom('${p.uid}')">Chat</button>` : ""}
             </div>
-            ${p.caption ? `<p style="font-size:14px;">${p.caption}</p>` : ""}
+            ${p.caption ? `<p style="font-size:14px;">${escapeHtml(p.caption)}</p>` : ""}
             ${mediaTag}
             <div class="post-actions">
               <button class="btn-secondary" onclick="toggleLikePost('${p.id}')">${liked ? "❤️" : "🤍"} ${(p.likes || []).length}</button>
@@ -1628,25 +1768,27 @@
     }
 
     window.toggleLikePost = async function(postId) {
+      if (!state.user) return;
       const post = state.posts.find((x) => x.id === postId);
       if (!post) return;
       const likes = [...(post.likes || [])];
       const idx = likes.indexOf(state.user.uid);
       if (idx >= 0) likes.splice(idx, 1);
       else likes.push(state.user.uid);
-      await updateDoc(doc(db, "posts", postId), { likes });
+      await updateDoc(doc(db, "posts", postId), { likes }).catch(() => showToast("Could not update like"));
     };
 
     window.findByPhoneNumber = function() {
       const q = document.getElementById("findByPhoneInput").value.trim().replace(/\s+/g, "");
       if (!q) return showToast("Enter phone number");
-      const found = state.users.find((u) => u.uid !== state.user.uid && (u.phone || "").replace(/\s+/g, "").includes(q));
+      const found = state.users.find((u) => u.uid !== state.user?.uid && (u.phone || "").replace(/\s+/g, "").includes(q));
       if (!found) return showToast("No registered user with that number");
       openChatRoom(found.uid);
     };
 
     function renderChatsTab() {
       const container = document.getElementById("chatThreadsList");
+      if (!state.user) return;
       const friends = state.users.filter((u) => u.uid !== state.user.uid && isFriend(u.uid));
       if (!friends.length) {
         container.innerHTML = `<div class="post-card" style="color:var(--text-muted); font-size:13px;">Add friends in Friends tab or search by registered number above.</div>`;
@@ -1657,8 +1799,8 @@
           <div class="user-row">
             ${renderAvatarHtml(u, "mini-avatar")}
             <div>
-              <div style="font-weight:700;">${u.name}</div>
-              <div style="font-size:12px; color:var(--text-muted);">${u.online && !u.privacy?.hideLastSeen ? "🟢 Online" : formatLastSeen(u)}</div>
+              <div style="font-weight:700;">${escapeHtml(u.name)}</div>
+              <div style="font-size:12px; color:var(--text-muted);">${u.online && !u.privacy?.hideLastSeen ? "🟢 Online" : escapeHtml(formatLastSeen(u))}</div>
             </div>
           </div>
           <span style="font-size:12px; color:var(--text-muted);">Open →</span>
@@ -1668,6 +1810,7 @@
 
     function renderFriendsTab() {
       const q = (document.getElementById("searchFriendsInput")?.value || "").toLowerCase().trim();
+      if (!state.user) return;
       const incoming = state.profile?.incomingRequests || [];
       const reqBox = document.getElementById("friendRequestsList");
       if (!incoming.length) {
@@ -1680,7 +1823,7 @@
               <div class="user-row">
                 ${renderAvatarHtml(u, "mini-avatar")}
                 <div>
-                  <div style="font-weight:700;">${u.name}</div>
+                  <div style="font-weight:700;">${escapeHtml(u.name)}</div>
                   <div style="font-size:11px; color:var(--text-muted);">Number hidden until accepted</div>
                 </div>
               </div>
@@ -1702,8 +1845,8 @@
             <div class="user-row" onclick="openUserPopup('${u.uid}')">
               ${renderAvatarHtml(u, "mini-avatar")}
               <div>
-                <div style="font-weight:700;">${u.name}</div>
-                <div style="font-size:11px; color:var(--text-muted);">${alreadyFriend && u.phone ? u.phone : "🔒 Number hidden"}</div>
+                <div style="font-weight:700;">${escapeHtml(u.name)}</div>
+                <div style="font-size:11px; color:var(--text-muted);">${alreadyFriend && u.phone ? escapeHtml(u.phone) : "🔒 Number hidden"}</div>
               </div>
             </div>
             <div>
@@ -1717,6 +1860,7 @@
     }
 
     window.sendFriendRequest = async function(targetUid) {
+      if (!state.user) return;
       const meRef = doc(db, "users", state.user.uid);
       const themRef = doc(db, "users", targetUid);
       const out = Array.from(new Set([...(state.profile?.outgoingRequests || []), targetUid]));
@@ -1728,6 +1872,7 @@
     };
 
     window.acceptFriendRequest = async function(fromUid) {
+      if (!state.user) return;
       const meRef = doc(db, "users", state.user.uid);
       const fromRef = doc(db, "users", fromUid);
       const myFriends = Array.from(new Set([...(state.profile?.friends || []), fromUid]));
@@ -1741,6 +1886,7 @@
     };
 
     window.declineFriendRequest = async function(fromUid) {
+      if (!state.user) return;
       const myInc = (state.profile?.incomingRequests || []).filter((id) => id !== fromUid);
       await updateDoc(doc(db, "users", state.user.uid), { incomingRequests: myInc });
       showToast("Request declined");
@@ -1753,12 +1899,12 @@
     let unsubscribeMessages = null;
 
     window.openChatRoom = function(peerUid) {
+      if (!state.user || !peerUid) return;
       state.activePeerId = peerUid;
       const room = document.getElementById("chatRoom");
       room.classList.add("open");
-      room.classList.toggle("shield-blur", !!state.privacyShield);
-      document.getElementById("privacyShieldBtn").classList.toggle("active", !!state.privacyShield);
-      document.getElementById("shieldPeekBar").style.display = state.privacyShield ? "flex" : "none";
+      applyShieldStateToUi();
+      document.getElementById("disappearBtn").classList.toggle("active", !!state.disappearing);
       history.pushState({ chatRoom: peerUid }, "");
       updateActivePeerHeader();
 
@@ -1778,7 +1924,7 @@
       if (!state.activePeerId) return;
       const peer = getUserById(state.activePeerId);
       document.getElementById("chatPeerName").textContent = peer.name || "User";
-      document.getElementById("chatPeerAvatar").outerHTML = renderAvatarHtml(peer, "mini-avatar").replace('class="mini-avatar"', 'id="chatPeerAvatar" class="mini-avatar"');
+      document.getElementById("chatPeerAvatarWrap").innerHTML = renderAvatarHtml(peer, "mini-avatar");
       document.getElementById("chatPeerStatus").textContent = peer.online && !peer.privacy?.hideLastSeen ? "🟢 Online" : formatLastSeen(peer);
     }
 
@@ -1787,14 +1933,15 @@
       const now = Date.now();
       const visibleMsgs = msgs.filter((m) => !m.expiresAt || m.expiresAt > now);
 
+      let newestUnreadMsg = null;
+
       box.innerHTML = visibleMsgs.map((m) => {
         const mine = m.senderId === state.user.uid;
         if (!mine && !m.read) {
-          updateDoc(doc(db, "chats", chatId, "messages", m.id), { read: true }).catch(() => {});
-          if (state.lastNotifiedMsgId !== m.id) {
-            state.lastNotifiedMsgId = m.id;
-            const sender = getUserById(m.senderId);
-            triggerDeviceAlert("beep", `MK CHAT • ${sender.name}`, m.text || "Sent media");
+          newestUnreadMsg = m;
+          if (!state.markedReadMsgIds.has(m.id)) {
+            state.markedReadMsgIds.add(m.id);
+            updateDoc(doc(db, "chats", chatId, "messages", m.id), { read: true }).catch(() => {});
           }
         }
         let content = "";
@@ -1805,7 +1952,7 @@
         } else if (m.mediaType === "audio" && m.mediaData) {
           content += `<audio src="${m.mediaData}" controls style="max-width:210px; display:block; margin-bottom:4px;"></audio>`;
         }
-        if (m.text) content += `<div>${m.text}</div>`;
+        if (m.text) content += `<div>${escapeHtml(m.text)}</div>`;
         const timeStr = new Date(m.createdAt || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         const tick = mine ? (m.read ? " ✓✓" : " ✓") : "";
         return `
@@ -1815,17 +1962,29 @@
           </div>
         `;
       }).join("");
+
+      if (newestUnreadMsg && !state.notifiedMsgIds.has(newestUnreadMsg.id)) {
+        state.notifiedMsgIds.add(newestUnreadMsg.id);
+        const sender = getUserById(newestUnreadMsg.senderId);
+        triggerDeviceAlert("beep", `MK CHAT • ${sender.name}`, newestUnreadMsg.text || "Sent media");
+      }
+
       box.scrollTop = box.scrollHeight;
     }
 
     window.closeChatRoom = function(pop = true) {
       document.getElementById("chatRoom").classList.remove("open");
       state.activePeerId = null;
-      if (unsubscribeMessages) unsubscribeMessages();
+      if (unsubscribeMessages) {
+        unsubscribeMessages();
+        unsubscribeMessages = null;
+      }
       if (pop && history.state?.chatRoom) history.back();
     };
 
     async function sendMessageToPeer(peerUid, text, mediaData = "", mediaType = "") {
+      if (!state.user || !peerUid) return;
+      if (!checkFirestoreDataSize(mediaData, "Attachment")) return;
       const chatId = getChatId(state.user.uid, peerUid);
       const now = Date.now();
       await addDoc(collection(db, "chats", chatId, "messages"), {
@@ -1846,18 +2005,22 @@
       const inp = document.getElementById("chatInput");
       const txt = inp.value.trim();
       if (!txt || !state.activePeerId) return;
-      await sendMessageToPeer(state.activePeerId, txt);
       inp.value = "";
       inp.style.height = "42px";
+      await sendMessageToPeer(state.activePeerId, txt);
     };
 
     window.handleChatFile = async function(input) {
       if (!input.files || !input.files[0] || !state.activePeerId) return;
       const f = input.files[0];
-      const dataUrl = await fileToDataUrl(f);
+      let dataUrl = await fileToDataUrl(f);
       const mType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
-      await sendMessageToPeer(state.activePeerId, f.name, dataUrl, mType);
+      if (mType === "image") {
+        dataUrl = await compressImageDataUrl(dataUrl);
+      }
       input.value = "";
+      if (!checkFirestoreDataSize(dataUrl, "File")) return;
+      await sendMessageToPeer(state.activePeerId, f.name, dataUrl, mType);
     };
 
     window.toggleVoiceNote = async function() {
@@ -1868,12 +2031,15 @@
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           state.voiceChunks = [];
           state.voiceRecorder = new MediaRecorder(stream);
-          state.voiceRecorder.ondataavailable = (e) => state.voiceChunks.push(e.data);
+          state.voiceRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) state.voiceChunks.push(e.data);
+          };
           state.voiceRecorder.onstop = async () => {
             stream.getTracks().forEach((t) => t.stop());
             const blob = new Blob(state.voiceChunks, { type: "audio/webm" });
             const reader = new FileReader();
             reader.onload = async () => {
+              if (!checkFirestoreDataSize(reader.result, "Voice note")) return;
               await sendMessageToPeer(state.activePeerId, "Voice Note", reader.result, "audio");
             };
             reader.readAsDataURL(blob);
@@ -1908,12 +2074,7 @@
     window.togglePrivacyShield = function() {
       state.privacyShield = !state.privacyShield;
       state.peekActive = false;
-      const room = document.getElementById("chatRoom");
-      const btn = document.getElementById("privacyShieldBtn");
-      room.classList.toggle("shield-blur", state.privacyShield);
-      room.classList.remove("peek-active");
-      btn.classList.toggle("active", state.privacyShield);
-      document.getElementById("shieldPeekBar").style.display = state.privacyShield ? "flex" : "none";
+      applyShieldStateToUi();
       showToast(state.privacyShield ? "Anti-Peep Privacy Shield ON" : "Privacy Shield OFF");
     };
 
@@ -1924,6 +2085,7 @@
 
     window.toggleDisappearing = function() {
       state.disappearing = !state.disappearing;
+      document.getElementById("disappearBtn").classList.toggle("active", state.disappearing);
       showToast(state.disappearing ? "Disappearing messages (1h) ON" : "Disappearing messages OFF");
     };
 
@@ -1956,7 +2118,7 @@
 
       const strip = document.getElementById("filterStrip");
       strip.innerHTML = FILTERS.map((f) =>
-        `<button class="filter-chip ${state.activeFilter === f.id ? "active" : ""}" onclick="selectCameraFilter('${f.id}', '${f.css}')">${f.label}</button>`
+        `<button class="filter-chip ${state.activeFilter === f.id ? "active" : ""}" onclick="selectCameraFilter('${f.id}', '${f.css}')">${escapeHtml(f.label)}</button>`
       ).join("");
 
       try {
@@ -1991,9 +2153,13 @@
     window.handleCameraGalleryPick = async function(input) {
       if (!input.files || !input.files[0]) return;
       const f = input.files[0];
-      const dataUrl = await fileToDataUrl(f);
+      let dataUrl = await fileToDataUrl(f);
       const mType = f.type.startsWith("video") ? "video" : "image";
+      if (mType === "image") {
+        dataUrl = await compressImageDataUrl(dataUrl);
+      }
       input.value = "";
+      if (!checkFirestoreDataSize(dataUrl, "Media")) return;
 
       if (state.cameraTarget === "chat" && state.activePeerId) {
         await sendMessageToPeer(state.activePeerId, f.name, dataUrl, mType);
@@ -2010,14 +2176,30 @@
 
     window.captureCameraPhoto = async function() {
       const vid = document.getElementById("cameraVideo");
+      const rawW = vid.videoWidth || 720;
+      const rawH = vid.videoHeight || 1280;
+      const maxDim = 900;
+      let width = rawW;
+      let height = rawH;
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+
       const canvas = document.createElement("canvas");
-      canvas.width = vid.videoWidth || 1080;
-      canvas.height = vid.videoHeight || 1920;
+      canvas.width = width;
+      canvas.height = height;
       const ctx = canvas.getContext("2d");
       const filterObj = FILTERS.find((x) => x.id === state.activeFilter);
       if (filterObj && filterObj.css !== "none") ctx.filter = filterObj.css;
-      ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
-      const stamped = await applyWatermarkToImage(canvas.toDataURL("image/png"), "MK CHAT");
+      ctx.drawImage(vid, 0, 0, width, height);
+      const stamped = await applyWatermarkToImage(canvas.toDataURL("image/jpeg", 0.85), "MK CHAT");
+      if (!checkFirestoreDataSize(stamped, "Photo")) return;
 
       if (state.cameraTarget === "chat" && state.activePeerId) {
         await sendMessageToPeer(state.activePeerId, "Camera photo", stamped, "image");
@@ -2038,11 +2220,17 @@
       if (!state.mediaRecorder || state.mediaRecorder.state === "inactive") {
         state.recordedChunks = [];
         state.mediaRecorder = new MediaRecorder(state.cameraStream);
-        state.mediaRecorder.ondataavailable = (e) => state.recordedChunks.push(e.data);
+        state.mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) state.recordedChunks.push(e.data);
+        };
         state.mediaRecorder.onstop = () => {
           const blob = new Blob(state.recordedChunks, { type: "video/webm" });
           const reader = new FileReader();
           reader.onload = async () => {
+            if (!checkFirestoreDataSize(reader.result, "Video")) {
+              closeCameraModal();
+              return;
+            }
             if (state.cameraTarget === "chat" && state.activePeerId) {
               await sendMessageToPeer(state.activePeerId, "Recorded video", reader.result, "video");
             } else {
@@ -2072,6 +2260,8 @@
         state.cameraStream.getTracks().forEach((t) => t.stop());
         state.cameraStream = null;
       }
+      const btn = document.getElementById("recordVideoBtn");
+      if (btn) btn.textContent = "🎥 Record Video";
       document.getElementById("cameraModal").classList.remove("open");
       if (pop && history.state?.modal === "camera") history.back();
     };
@@ -2084,14 +2274,14 @@
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
           <div class="user-row">
             ${renderAvatarHtml(u, "mini-avatar")}
-            <h4>${u.name}</h4>
+            <h4>${escapeHtml(u.name)}</h4>
           </div>
           <button class="btn-secondary" onclick="closeUserPopup()">✕</button>
         </div>
-        <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">${u.bio || ""}</p>
-        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${isFriend(uid) && u.phone ? u.phone : "🔒 Hidden until friend"}</p>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">${escapeHtml(u.bio || "")}</p>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${isFriend(uid) && u.phone ? escapeHtml(u.phone) : "🔒 Hidden until friend"}</p>
         <div style="display:flex; flex-direction:column; gap:8px;">
-          <button class="btn-primary" onclick="closeUserPopup(); openChatRoom('${uid}')">Message</button>
+          ${uid !== state.user?.uid ? `<button class="btn-primary" onclick="closeUserPopup(); openChatRoom('${uid}')">Message</button>` : ""}
           ${hasStatus ? `<button class="btn-secondary" onclick="closeUserPopup(); openStatusForUser('${uid}')">View Status</button>` : ""}
         </div>
       `;
@@ -2107,14 +2297,14 @@
     function renderProfileTab() {
       const p = state.profile || {};
       const activeAvatar = state.pendingProfilePhoto || p.photoURL || "";
-      const previewUser = { ...p, photoURL: activeAvatar };
+      const previewUser = Object.assign({}, p, { photoURL: activeAvatar });
 
       document.getElementById("profileCard").innerHTML = `
         <div class="user-row" style="margin-bottom:12px;">
           ${renderAvatarHtml(previewUser, "mini-avatar", "width:60px; height:60px; font-size:22px;")}
           <div>
-            <div style="font-weight:800; font-size:17px;">${p.name || "MK Member"}</div>
-            <div style="font-size:12px; color:var(--text-muted);">${p.phone || p.email || ""}</div>
+            <div style="font-weight:800; font-size:17px;">${escapeHtml(p.name || "MK Member")}</div>
+            <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(p.phone || p.email || "")}</div>
           </div>
         </div>
         <div class="field-group">
@@ -2126,7 +2316,7 @@
         </div>
         <div class="field-group">
           <label class="field-label">Bio / About</label>
-          <textarea id="editBioInput" class="textarea-box" rows="2">${p.bio || ""}</textarea>
+          <textarea id="editBioInput" class="textarea-box" rows="2">${escapeHtml(p.bio || "")}</textarea>
         </div>
         <div style="display:flex; gap:8px;">
           <button class="btn-primary" onclick="saveProfileBio()">Save Bio</button>
@@ -2137,26 +2327,40 @@
 
     window.handleProfilePhotoPick = async function(input) {
       if (!input.files || !input.files[0]) return;
-      const dataUrl = await fileToDataUrl(input.files[0]);
+      let dataUrl = await fileToDataUrl(input.files[0]);
+      dataUrl = await compressImageDataUrl(dataUrl, 480, 0.8);
+      if (!checkFirestoreDataSize(dataUrl, "Profile photo")) {
+        input.value = "";
+        return;
+      }
       state.pendingProfilePhoto = dataUrl;
       renderProfileTab();
     };
 
     window.saveProfilePhoto = async function() {
+      if (!state.user) return;
       if (!state.pendingProfilePhoto) return showToast("Choose a profile photo first");
-      await updateDoc(doc(db, "users", state.user.uid), { photoURL: state.pendingProfilePhoto });
-      if (state.user) {
-        await updateProfile(state.user, { photoURL: state.pendingProfilePhoto }).catch(() => {});
+      try {
+        await updateDoc(doc(db, "users", state.user.uid), { photoURL: state.pendingProfilePhoto });
+        if (state.profile) state.profile.photoURL = state.pendingProfilePhoto;
+        state.pendingProfilePhoto = "";
+        showToast("Profile picture saved");
+        renderProfileTab();
+      } catch (err) {
+        showToast(err.message || "Could not save photo");
       }
-      state.pendingProfilePhoto = "";
-      showToast("Profile picture saved");
-      renderProfileTab();
     };
 
     window.saveProfileBio = async function() {
+      if (!state.user) return;
       const bio = document.getElementById("editBioInput").value.trim();
-      await updateDoc(doc(db, "users", state.user.uid), { bio });
-      showToast("Bio updated");
+      try {
+        await updateDoc(doc(db, "users", state.user.uid), { bio });
+        if (state.profile) state.profile.bio = bio;
+        showToast("Bio updated");
+      } catch (err) {
+        showToast(err.message || "Could not update bio");
+      }
     };
 
     window.logoutUser = async function() {
