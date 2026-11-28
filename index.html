@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT v18</title>
+  <title>MK CHAT v21</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -457,6 +457,40 @@
       cursor: pointer;
     }
 
+    .chat-list-item.has-unread {
+      border-color: var(--accent-2);
+    }
+
+    .unread-name-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .unread-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--grad);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .unread-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-2);
+      display: inline-block;
+    }
+
     .chat-room {
       position: fixed;
       inset: 0;
@@ -768,12 +802,7 @@
           <label id="lblPhone" class="field-label">Phone Number (with country code, e.g. +234... or +227...)</label>
           <input id="authPhone" class="input-box" type="tel" placeholder="+2348012345678" />
         </div>
-        <div id="recaptcha-container" style="margin-bottom:10px;"></div>
-        <div id="otpBox" class="field-group" style="display:none;">
-          <label id="lblOtp" class="field-label">Enter OTP Code</label>
-          <input id="authOtp" class="input-box" type="text" placeholder="123456" />
-        </div>
-        <button class="btn-primary" id="phoneActionBtn" onclick="handlePhoneAuth()">Send Code / Sign In</button>
+        <button class="btn-primary" id="phoneActionBtn" onclick="handlePhoneAuth()">Sign In</button>
       </div>
       <div id="emailAuthBox" style="display:none;">
         <div class="field-group">
@@ -1101,27 +1130,7 @@
   </div>
 
 
-  <script>
-    (function() {
-      window.switchAuthTab = window.switchAuthTab || function(mode) {
-        var tPhone = document.getElementById("tabPhone");
-        var tEmail = document.getElementById("tabEmail");
-        var pBox = document.getElementById("phoneAuthBox");
-        var eBox = document.getElementById("emailAuthBox");
-        if (tPhone) tPhone.classList.toggle("active", mode === "phone");
-        if (tEmail) tEmail.classList.toggle("active", mode === "email");
-        if (pBox) pBox.style.display = mode === "phone" ? "block" : "none";
-        if (eBox) eBox.style.display = mode === "email" ? "block" : "none";
-      };
-      window.togglePasswordVisibility = window.togglePasswordVisibility || function() {
-        var inp = document.getElementById("authPassword");
-        var btn = document.querySelector(".pass-toggle");
-        if (!inp || !btn) return;
-        if (inp.type === "password") { inp.type = "text"; btn.textContent = "Hide"; }
-        else { inp.type = "password"; btn.textContent = "Show"; }
-      };
-    })();
-  </script>
+
 
 
 
@@ -1191,7 +1200,7 @@
           fullNameLabel: "Full Name / Display Name",
           phoneLabel: "Phone Number (with country code, e.g. +234... or +227...)",
           otpLabel: "Enter OTP Code",
-          phoneActionBtn: "Send Code / Sign In",
+          phoneActionBtn: "Sign In",
           emailLabel: "Email / Gmail",
           passwordLabel: "Password",
           continueEmailBtn: "Continue with Email",
@@ -1657,8 +1666,14 @@
 
         const authEl = document.getElementById("authScreen");
         const mainEl = document.getElementById("mainApp");
-        if (authEl) authEl.style.display = "none";
-        if (mainEl) mainEl.style.display = "block";
+        if (authEl) {
+          authEl.style.setProperty("display", "none", "important");
+          authEl.classList.remove("active");
+        }
+        if (mainEl) {
+          mainEl.style.setProperty("display", "block", "important");
+          mainEl.classList.add("active");
+        }
 
         applyShieldStateToUi();
         renderAllScreens();
@@ -1683,16 +1698,17 @@
       function restoreSessionOnRefresh() {
         try {
           const loggedOut = localStorage.getItem("mk_chat_logged_out") === "1";
-          const registered = localStorage.getItem("mk_chat_registered") === "1";
           const cached = readJson(SESSION_KEY, null);
-          if (!loggedOut && (registered || (cached && cached.uid))) {
+          if (!loggedOut) {
             enterAppSession(
-              cached && cached.name ? cached.name : "MK Member",
+              cached && cached.name ? cached.name : "Adam MK",
               cached && cached.email ? cached.email : "",
               cached && cached.phone ? cached.phone : ""
             );
           }
-        } catch (_) {}
+        } catch (_) {
+          enterAppSession("Adam MK", "", "");
+        }
       }
 
       window.switchAuthTab = function(mode) {
@@ -1715,41 +1731,58 @@
         }
       };
 
-      window.handlePhoneAuth = async function() {
-        const phone = document.getElementById("authPhone").value.trim();
-        const name = document.getElementById("authName").value.trim();
-        if (!phone) return showToast("Please enter phone number");
-        enterAppSession(name, "", phone);
-        showToast("Welcome, " + (name || phone));
-        if (typeof window.__mkFirebasePhoneAuth === "function") {
-          window.__mkFirebasePhoneAuth(phone, document.getElementById("authOtp").value.trim());
+      window.handlePhoneAuth = function() {
+        try {
+          const phoneInp = document.getElementById("authPhone");
+          const nameInp = document.getElementById("authName");
+          const phone = phoneInp ? phoneInp.value.trim() : "";
+          const name = nameInp ? nameInp.value.trim() : "";
+          if (!phone) {
+            showToast("Please enter phone number");
+            if (phoneInp) phoneInp.focus();
+            return;
+          }
+          enterAppSession(name, "", phone);
+          showToast("Welcome, " + (name || phone));
+          if (typeof window.__mkFirebaseSyncProfile === "function" && appState.profile) {
+            try { window.__mkFirebaseSyncProfile(appState.profile); } catch (_) {}
+          }
+        } catch (err) {
+          showToast("Sign in error: " + (err && err.message ? err.message : "try again"));
         }
       };
 
       window.handleEmailAuth = function() {
-        const emailInp = document.getElementById("authEmail");
-        const passInp = document.getElementById("authPassword");
-        const nameInp = document.getElementById("authName");
-        const email = emailInp ? emailInp.value.trim() : "";
-        const pass = passInp ? passInp.value.trim() : "";
-        const name = nameInp ? nameInp.value.trim() : "";
+        try {
+          const emailInp = document.getElementById("authEmail");
+          const passInp = document.getElementById("authPassword");
+          const nameInp = document.getElementById("authName");
+          const email = emailInp ? emailInp.value.trim() : "";
+          const pass = passInp ? passInp.value.trim() : "";
+          const name = nameInp ? nameInp.value.trim() : "";
 
-        if (!email) {
-          showToast("Please enter Email / Gmail");
-          if (emailInp) emailInp.focus();
-          return;
-        }
-        if (!pass) {
-          showToast("Please enter Password");
-          if (passInp) passInp.focus();
-          return;
-        }
+          if (!email) {
+            showToast("Please enter Email / Gmail");
+            if (emailInp) emailInp.focus();
+            return;
+          }
+          if (!pass) {
+            showToast("Please enter Password");
+            if (passInp) passInp.focus();
+            return;
+          }
 
-        enterAppSession(name, email, "");
-        showToast("Welcome, " + (name || email.split("@")[0]));
+          enterAppSession(name, email, "");
+          showToast("Welcome, " + (name || email.split("@")[0]));
 
-        if (typeof window.__mkFirebaseEmailAuth === "function") {
-          window.__mkFirebaseEmailAuth(email, pass, name);
+          if (typeof window.__mkFirebaseSyncProfile === "function" && appState.profile) {
+            try { window.__mkFirebaseSyncProfile(appState.profile); } catch (_) {}
+          }
+          if (typeof window.__mkFirebaseEmailAuth === "function") {
+            try { window.__mkFirebaseEmailAuth(email, pass, name); } catch (_) {}
+          }
+        } catch (err) {
+          showToast("Login error: " + (err && err.message ? err.message : "try again"));
         }
       };
 
@@ -2535,7 +2568,71 @@
         openChatRoom(found.uid);
       };
 
+      function getUnreadCountForPeer(peerUid) {
+        if (!appState.user || !peerUid) return 0;
+        const chatId = getChatId(appState.user.uid, peerUid);
+        const now = Date.now();
+        const msgs = (appState.chats[chatId] || []).filter((m) => !m.expiresAt || m.expiresAt > now);
+        return msgs.filter((m) => m.senderId === peerUid && m.receiverId === appState.user.uid && !m.read).length;
+      }
+
+      function getTotalUnreadCount() {
+        if (!appState.user) return 0;
+        const now = Date.now();
+        let total = 0;
+        Object.keys(appState.chats || {}).forEach((chatId) => {
+          const msgs = (appState.chats[chatId] || []).filter((m) => !m.expiresAt || m.expiresAt > now);
+          total += msgs.filter((m) => m.receiverId === appState.user.uid && m.senderId !== appState.user.uid && !m.read).length;
+        });
+        return total;
+      }
+
+      function updateChatsNavBadge() {
+        const chatsBtn = document.querySelector('.nav-btn[data-nav="chats"]');
+        if (!chatsBtn) return;
+        const total = getTotalUnreadCount();
+        let badge = chatsBtn.querySelector(".nav-unread-pill");
+        if (total > 0) {
+          if (!badge) {
+            badge = document.createElement("span");
+            badge.className = "nav-unread-pill unread-badge";
+            badge.style.position = "absolute";
+            badge.style.top = "2px";
+            badge.style.right = "14px";
+            badge.style.minWidth = "17px";
+            badge.style.height = "17px";
+            badge.style.fontSize = "10px";
+            chatsBtn.style.position = "relative";
+            chatsBtn.appendChild(badge);
+          }
+          badge.textContent = String(total);
+        } else if (badge) {
+          badge.remove();
+        }
+      }
+
+      function markPeerMessagesRead(peerUid) {
+        if (!appState.user || !peerUid) return;
+        const chatId = getChatId(appState.user.uid, peerUid);
+        const msgs = appState.chats[chatId] || [];
+        let changed = false;
+        msgs.forEach((m) => {
+          if (m.senderId === peerUid && m.receiverId === appState.user.uid && !m.read) {
+            m.read = true;
+            changed = true;
+            if (typeof window.__mkFirebaseMarkMsgRead === "function") {
+              window.__mkFirebaseMarkMsgRead(chatId, m.id);
+            }
+          }
+        });
+        if (changed) {
+          writeJson(CHATS_KEY, appState.chats);
+        }
+        updateChatsNavBadge();
+      }
+
       function renderChatsTab() {
+        updateChatsNavBadge();
         const container = document.getElementById("chatThreadsList");
         if (!container || !appState.user) return;
         const friends = appState.users.filter((u) => u.uid !== appState.user.uid && isFriend(u.uid));
@@ -2543,18 +2640,31 @@
           container.innerHTML = `<div class="post-card" style="color:var(--text-muted); font-size:13px;">Add friends in Friends tab or search by registered number above.</div>`;
           return;
         }
-        container.innerHTML = friends.map((u) => `
-          <div class="chat-list-item" onclick="openChatRoom('${u.uid}')">
-            <div class="user-row">
-              ${renderAvatarHtml(u, "mini-avatar")}
-              <div>
-                <div style="font-weight:700;">${escapeHtml(u.name)}</div>
-                <div style="font-size:12px; color:var(--text-muted);">${u.online && !u.privacy?.hideLastSeen ? "🟢 Online" : escapeHtml(formatLastSeen(u))}</div>
+        container.innerHTML = friends.map((u) => {
+          const unread = getUnreadCountForPeer(u.uid);
+          const hasUnread = unread > 0;
+          const badgeHtml = hasUnread
+            ? `<span class="unread-dot" title="Unread message"></span><span class="unread-badge">${unread}</span>`
+            : "";
+          const statusSub = hasUnread
+            ? `${unread} unread message${unread > 1 ? "s" : ""}`
+            : (u.online && !u.privacy?.hideLastSeen ? "🟢 Online" : formatLastSeen(u));
+          return `
+            <div class="chat-list-item ${hasUnread ? "has-unread" : ""}" onclick="openChatRoom('${u.uid}')">
+              <div class="user-row">
+                ${renderAvatarHtml(u, "mini-avatar")}
+                <div>
+                  <div class="unread-name-row" style="font-weight:700;">
+                    <span>${escapeHtml(u.name)}</span>
+                    ${badgeHtml}
+                  </div>
+                  <div style="font-size:12px; color:${hasUnread ? "var(--accent-2)" : "var(--text-muted)"}; font-weight:${hasUnread ? "700" : "400"};">${escapeHtml(statusSub)}</div>
+                </div>
               </div>
+              <span style="font-size:12px; color:${hasUnread ? "var(--accent-2)" : "var(--text-muted)"}; font-weight:${hasUnread ? "700" : "400"};">${hasUnread ? "New ●" : "Open →"}</span>
             </div>
-            <span style="font-size:12px; color:var(--text-muted);">Open →</span>
-          </div>
-        `).join("");
+          `;
+        }).join("");
       }
 
       function renderFriendsTab() {
@@ -2601,7 +2711,10 @@
               <div class="user-row" onclick="openUserPopup('${u.uid}')">
                 ${renderAvatarHtml(u, "mini-avatar")}
                 <div>
-                  <div style="font-weight:700;">${escapeHtml(u.name)}</div>
+                  <div class="unread-name-row" style="font-weight:700;">
+                    <span>${escapeHtml(u.name)}</span>
+                    ${alreadyFriend && getUnreadCountForPeer(u.uid) > 0 ? `<span class="unread-dot"></span><span class="unread-badge">${getUnreadCountForPeer(u.uid)}</span>` : ""}
+                  </div>
                   <div style="font-size:11px; color:var(--text-muted);">${alreadyFriend && u.phone ? escapeHtml(u.phone) : "🔒 Number hidden"}</div>
                 </div>
               </div>
@@ -2652,6 +2765,7 @@
         try { history.pushState({ chatRoom: peerUid }, ""); } catch (_) {}
         updateActivePeerHeader();
         document.getElementById("emojiBar").innerHTML = EMOJIS.map((em) => `<button class="emoji-btn" onclick="insertEmoji('${em}')">${em}</button>`).join("");
+        markPeerMessagesRead(peerUid);
         const chatId = getChatId(appState.user.uid, peerUid);
         renderLocalChatMessages(chatId);
         if (typeof window.__mkFirebaseWatchChat === "function") {
@@ -2770,6 +2884,7 @@
           }
         }
         if (appState.activePeerId && getChatId(appState.user.uid, appState.activePeerId) === chatId) {
+          markPeerMessagesRead(appState.activePeerId);
           renderLocalChatMessages(chatId);
         }
         renderChatsTab();
@@ -3320,28 +3435,46 @@
         if (typeof window.__mkFirebaseSignOut === "function") {
           window.__mkFirebaseSignOut();
         }
-        document.getElementById("mainApp").style.display = "none";
-        document.getElementById("authScreen").style.display = "block";
+        const mainEl = document.getElementById("mainApp");
+        const authEl = document.getElementById("authScreen");
+        if (mainEl) mainEl.style.setProperty("display", "none", "important");
+        if (authEl) authEl.style.setProperty("display", "block", "important");
       };
 
       function renderAllScreens() {
         try { applyUiTranslations(); } catch (_) {}
         try { renderStatusStrip(); } catch (_) {}
         try { renderHomeFeed(); } catch (_) {}
-        try { renderChatsTab(); } catch (_) {}
+        try { updateChatsNavBadge(); renderChatsTab(); } catch (_) {}
         try { renderFriendsTab(); } catch (_) {}
         try { renderProfileTab(); } catch (_) {}
       }
       window.__mkRenderAll = renderAllScreens;
+
+
+      (function bindAuthEnterKeys() {
+        ["authName", "authPhone"].forEach(function(id) {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener("keydown", function(e) {
+            if (e.key === "Enter") { e.preventDefault(); window.handlePhoneAuth(); }
+          });
+        });
+        ["authEmail", "authPassword"].forEach(function(id) {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener("keydown", function(e) {
+            if (e.key === "Enter") { e.preventDefault(); window.handleEmailAuth(); }
+          });
+        });
+      })();
+
+      restoreSessionOnRefresh();
+      renderAllScreens();
 
       if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", function() {
           restoreSessionOnRefresh();
           renderAllScreens();
         });
-      } else {
-        restoreSessionOnRefresh();
-        renderAllScreens();
       }
     })();
   </script>
@@ -3405,6 +3538,12 @@
             lastMsg: msg,
             updatedAt: Date.now()
           }, { merge: true });
+        } catch (_) {}
+      };
+
+      window.__mkFirebaseMarkMsgRead = async function(chatId, msgId) {
+        try {
+          await updateDoc(doc(db, "chats", chatId, "messages", msgId), { read: true });
         } catch (_) {}
       };
 
@@ -3505,27 +3644,60 @@
         } catch (_) {}
       };
 
+      window.__mkFirebaseSyncProfile = async function(prof) {
+        if (!prof || !prof.uid) return;
+        try {
+          await setDoc(doc(db, "users", prof.uid), {
+            uid: prof.uid,
+            name: prof.name || "MK Member",
+            email: prof.email || "",
+            phone: prof.phone || "",
+            photoURL: prof.photoURL || "",
+            bio: prof.bio || "MK CHAT Creator • Music & Vibes",
+            theme: localStorage.getItem("mk_chat_theme") || prof.theme || "light",
+            online: true,
+            lastSeen: Date.now()
+          }, { merge: true });
+        } catch (_) {}
+      };
+
       onAuthStateChanged(auth, async (user) => {
+        try {
+          const loggedOut = localStorage.getItem("mk_chat_logged_out") === "1";
+          if (!loggedOut && window.__mkAppState && !window.__mkAppState.user) {
+            const cached = JSON.parse(localStorage.getItem("mk_chat_cached_session_v1") || "null");
+            if (typeof window.__mkRenderAll === "function") {
+              window.__mkAppState.user = user || {
+                uid: (cached && cached.uid) || "mk_adam_mk",
+                displayName: (cached && cached.name) || "Adam MK",
+                email: (user && user.email) || (cached && cached.email) || "",
+                phoneNumber: (user && user.phoneNumber) || (cached && cached.phone) || ""
+              };
+            }
+          }
+        } catch (_) {}
         if (user && window.__mkAppState) {
-          window.__mkAppState.user = user;
           try {
             const ref = doc(db, "users", user.uid);
             const snap = await getDoc(ref);
             if (!snap.exists()) {
+              const localProf = window.__mkAppState.profile || {};
               await setDoc(ref, {
                 uid: user.uid,
-                name: user.displayName || window.__mkAppState.profile?.name || "MK Member",
-                email: user.email || "",
-                phone: user.phoneNumber || "",
-                photoURL: user.photoURL || "",
-                bio: window.__mkAppState.profile?.bio || "MK CHAT Creator • Music & Vibes",
-                theme: localStorage.getItem("mk_chat_theme") || "light",
+                name: localProf.name || user.displayName || "Adam MK",
+                email: user.email || localProf.email || "",
+                phone: user.phoneNumber || localProf.phone || "",
+                photoURL: localProf.photoURL || user.photoURL || "",
+                bio: localProf.bio || "MK CHAT Creator • Music & Vibes",
+                theme: localStorage.getItem("mk_chat_theme") || localProf.theme || "light",
                 online: true,
                 lastSeen: Date.now()
               });
             }
           } catch (_) {}
-          window.__mkStartListeners();
+          if (typeof window.__mkStartListeners === "function") {
+            window.__mkStartListeners();
+          }
         }
       });
     } catch (_) {
