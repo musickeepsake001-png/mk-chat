@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT v9</title>
+  <title>MK CHAT v10</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -1389,6 +1389,16 @@
       JSON.parse(localStorage.getItem("mk_chat_privacy") || "{}")
     );
 
+    window.__mkGetSession = function() {
+      try {
+        const raw = localStorage.getItem(SESSION_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.uid) return parsed;
+        }
+      } catch (_) {}
+      return null;
+    };
     window.__mkAppState = state;
     window.__mkStartListeners = startRealtimeListeners;
     window.__mkRenderAll = function() {
@@ -1398,9 +1408,16 @@
       try { renderFriendsTab(); } catch (_) {}
       try { renderProfileTab(); } catch (_) {}
     };
+    const __bootSession = (window.__mkGetSession && window.__mkGetSession()) || null;
     const state = {
-      user: null,
-      profile: null,
+      user: __bootSession ? {
+        uid: __bootSession.uid,
+        displayName: __bootSession.name,
+        phoneNumber: __bootSession.phone,
+        email: __bootSession.email,
+        photoURL: __bootSession.photoURL
+      } : null,
+      profile: __bootSession ? Object.assign({}, __bootSession) : null,
       users: [],
       posts: [],
       statuses: [],
@@ -1711,18 +1728,10 @@
           return;
         }
         authSettledOnce = true;
-        if (cached && cached.uid && localStorage.getItem("mk_chat_registered") === "1") {
+        if (localStorage.getItem("mk_chat_logged_out") !== "1" && cached && cached.uid) {
           applyCachedSessionImmediate();
           startRealtimeListeners();
           return;
-        }
-        if (localStorage.getItem("mk_chat_logged_out") !== "1") {
-          const fallbackCached = loadCachedSession();
-          if (fallbackCached && fallbackCached.uid) {
-            applyCachedSessionImmediate();
-            startRealtimeListeners();
-            return;
-          }
         }
         state.user = null;
         document.getElementById("mainApp").style.display = "none";
@@ -1734,7 +1743,7 @@
       if (state.listenersStarted) return;
       state.listenersStarted = true;
       onSnapshot(collection(db, "users"), (snap) => {
-        if (!state.user) return;
+        if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
         state.users = snap.docs.map((d) => d.data());
         const me = state.users.find((u) => u.uid === state.user.uid);
         if (me) {
@@ -1752,12 +1761,12 @@
         updateActivePeerHeader();
       });
       onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc")), (snap) => {
-        if (!state.user) return;
+        if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
         state.posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderHomeFeed();
       });
       onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc")), (snap) => {
-        if (!state.user) return;
+        if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
         const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
         state.statuses = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
@@ -1989,7 +1998,7 @@
       const ringClass = hasStatusRing ? " has-status-ring" : "";
       const plusClass = sizeClass === "avatar-circle" || extraStyle.includes("width:60px") ? "profile-plus-btn lg" : "profile-plus-btn";
       const plusHtml = showPlus
-        ? `<button type="button" class="${plusClass}" title="Sauya Profile Photo" onclick="triggerQuickProfilePhotoPick(event)">➕</button>`
+        ? `<button type="button" class="${plusClass}" title="Change Profile Photo" onclick="triggerQuickProfilePhotoPick(event)">➕</button>`
         : "";
 
       const safeStyle = extraStyle
@@ -2143,7 +2152,13 @@
     }
 
     window.publishContent = async function() {
-      if (state.isPublishing || !state.user) return;
+      if (state.isPublishing) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) {
+        const s = window.__mkGetSession();
+        state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL };
+        state.profile = s;
+      }
+      if (!state.user) return showToast("Please sign in first");
       const dest = document.getElementById("createType").value;
       const caption = document.getElementById("createCaption").value.trim();
       const fileInput = document.getElementById("createFileInput");
@@ -2209,7 +2224,7 @@
 
     function renderStatusStrip() {
       const strip = document.getElementById("statusStrip");
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       const myStatus = state.statuses.find((s) => s.uid === state.user.uid);
       let html = `
         <div class="status-item" onclick="${myStatus ? `openStatusForUser('${state.user.uid}')` : `openScreen('create')`}">
@@ -2295,7 +2310,7 @@
 
     function renderHomeFeed() {
       const feed = document.getElementById("homeFeedList");
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       if (!state.posts.length) {
         feed.innerHTML = `<div class="post-card" style="text-align:center; color:var(--text-muted);">No posts yet. Tap + Create to share!</div>`;
         return;
@@ -2335,7 +2350,7 @@
     }
 
     window.toggleLikePost = async function(postId) {
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       const post = state.posts.find((x) => x.id === postId);
       if (!post) return;
       const likes = [...(post.likes || [])];
@@ -2355,7 +2370,7 @@
 
     function renderChatsTab() {
       const container = document.getElementById("chatThreadsList");
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       const friends = state.users.filter((u) => u.uid !== state.user.uid && isFriend(u.uid));
       if (!friends.length) {
         container.innerHTML = `<div class="post-card" style="color:var(--text-muted); font-size:13px;">Add friends in Friends tab or search by registered number above.</div>`;
@@ -2377,7 +2392,7 @@
 
     function renderFriendsTab() {
       const q = (document.getElementById("searchFriendsInput")?.value || "").toLowerCase().trim();
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       const incoming = state.profile?.incomingRequests || [];
       const reqBox = document.getElementById("friendRequestsList");
       if (!incoming.length) {
@@ -2425,7 +2440,7 @@
     }
 
     window.sendFriendRequest = async function(targetUid) {
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       const meRef = doc(db, "users", state.user.uid);
       const themRef = doc(db, "users", targetUid);
       const out = Array.from(new Set([...(state.profile?.outgoingRequests || []), targetUid]));
@@ -2437,7 +2452,7 @@
     };
 
     window.acceptFriendRequest = async function(fromUid) {
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       const meRef = doc(db, "users", state.user.uid);
       const fromRef = doc(db, "users", fromUid);
       const myFriends = Array.from(new Set([...(state.profile?.friends || []), fromUid]));
@@ -2451,7 +2466,7 @@
     };
 
     window.declineFriendRequest = async function(fromUid) {
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       const myInc = (state.profile?.incomingRequests || []).filter((id) => id !== fromUid);
       await updateDoc(doc(db, "users", state.user.uid), { incomingRequests: myInc });
       showToast("Request declined");
@@ -2836,7 +2851,7 @@
         <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${isFriend(uid) && u.phone ? escapeHtml(u.phone) : "🔒 Hidden until friend"}</p>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${uid !== state.user?.uid ? `<button class="btn-primary" onclick="closeUserPopup(); openChatRoom('${uid}')">Message</button>` : ""}
-          ${canViewPic ? `<button class="btn-secondary" onclick="closeUserPopup(); openFullProfilePhoto('${uid}')">🖼️ Duba Profile Photo</button>` : ""}
+          ${canViewPic ? `<button class="btn-secondary" onclick="closeUserPopup(); openFullProfilePhoto('${uid}')">🖼️ View Profile Photo</button>` : ""}
           ${hasStatus ? `<button class="btn-secondary" onclick="closeUserPopup(); openStatusForUser('${uid}')">⭕ View Status</button>` : ""}
         </div>
       `;
@@ -2892,7 +2907,7 @@
     };
 
     window.saveProfilePhoto = async function() {
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       if (!state.pendingProfilePhoto) return showToast("Choose a profile photo first");
       try {
         await updateDoc(doc(db, "users", state.user.uid), { photoURL: state.pendingProfilePhoto });
@@ -2910,7 +2925,7 @@
     };
 
     window.saveProfileBio = async function() {
-      if (!state.user) return;
+      if (!state.user && window.__mkGetSession && window.__mkGetSession()) { const s = window.__mkGetSession(); state.user = { uid: s.uid, displayName: s.name, email: s.email, phone: s.phone, photoURL: s.photoURL }; state.profile = s; } if (!state.user) return;
       const bio = document.getElementById("editBioInput").value.trim();
       try {
         await updateDoc(doc(db, "users", state.user.uid), { bio });
