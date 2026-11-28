@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT v11</title>
+  <title>MK CHAT v12</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -1046,6 +1046,11 @@
       <div class="modal-card" id="avatarChoiceContent"></div>
     </div>
 
+    <!-- POST COMMENTS & VIEWERS MODAL -->
+    <div id="postEngageModal" class="modal-overlay">
+      <div class="modal-card" id="postEngageContent"></div>
+    </div>
+
     <!-- FULL PROFILE PHOTO VIEWER MODAL -->
     <div id="fullPhotoModal" class="modal-overlay">
       <div class="modal-card" id="fullPhotoContent"></div>
@@ -1152,11 +1157,13 @@
 
       let savedPrivacy = Object.assign({}, DEFAULT_PRIVACY, readJson("mk_chat_privacy", {}));
 
+      const POST_COMMENTS_KEY = "mk_chat_local_post_comments_v1";
       const appState = {
         user: null,
         profile: null,
         users: readJson(USERS_KEY, []),
         posts: readJson(POSTS_KEY, []),
+        postComments: readJson(POST_COMMENTS_KEY, {}),
         statuses: readJson(STATUSES_KEY, []),
         chats: readJson(CHATS_KEY, {}),
         activePeerId: null,
@@ -1524,6 +1531,10 @@
       };
 
       window.addEventListener("popstate", (event) => {
+        if (document.getElementById("postEngageModal") && document.getElementById("postEngageModal").classList.contains("open")) {
+          closePostEngageModal(false);
+          return;
+        }
         if (document.getElementById("cameraModal").classList.contains("open")) {
           closeCameraModal(false);
           return;
@@ -1897,6 +1908,7 @@
               mediaData,
               mediaType,
               likes: [],
+              viewers: [appState.user.uid],
               createdAt: Date.now()
             };
             appState.posts.unshift(newPost);
@@ -2001,9 +2013,130 @@
         showToast("Replied to status");
       };
 
+      function recordPostViewsLocal() {
+        if (!appState.user || !appState.user.uid || !Array.isArray(appState.posts)) return;
+        let changed = false;
+        appState.posts.forEach((p) => {
+          const viewers = Array.isArray(p.viewers) ? p.viewers : [];
+          if (!viewers.includes(appState.user.uid)) {
+            viewers.push(appState.user.uid);
+            p.viewers = viewers;
+            changed = true;
+            if (typeof window.__mkFirebaseUpdatePostViewers === "function" && p.id && !String(p.id).startsWith("po_")) {
+              window.__mkFirebaseUpdatePostViewers(p.id, viewers);
+            }
+          }
+        });
+        if (changed) writeJson(POSTS_KEY, appState.posts);
+      }
+
+      function getPostCommentsList(postId) {
+        return Array.isArray(appState.postComments[postId]) ? appState.postComments[postId] : [];
+      }
+
+      window.openPostCommentsModal = function(postId) {
+        const post = appState.posts.find((x) => x.id === postId);
+        if (!post) return;
+        const comments = getPostCommentsList(postId);
+        const listHtml = comments.length
+          ? comments.map((c) => {
+              const cu = getUserById(c.uid);
+              return `
+                <div style="padding:8px 10px; border-radius:12px; background:var(--bg-elevated); margin-bottom:8px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+                    <span style="font-weight:700; font-size:12px;">${escapeHtml(c.authorName || cu.name || "MK User")}</span>
+                    <span style="font-size:10px; color:var(--text-muted);">${new Date(c.createdAt || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                  </div>
+                  <div style="font-size:13px;">${escapeHtml(c.text || "")}</div>
+                </div>
+              `;
+            }).join("")
+          : `<div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">No comments yet. Be the first to comment!</div>`;
+
+        document.getElementById("postEngageContent").innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h4>Comments (${comments.length})</h4>
+            <button class="btn-secondary" onclick="closePostEngageModal()">✕</button>
+          </div>
+          <div style="max-height:48vh; overflow-y:auto; margin-bottom:10px;">${listHtml}</div>
+          <div style="display:flex; gap:8px;">
+            <input id="newPostCommentInput" class="input-box" type="text" placeholder="Write a comment..." onkeydown="if(event.key==='Enter'){event.preventDefault();submitPostComment('${escapeHtml(postId)}');}" />
+            <button class="btn-primary" style="width:auto; padding:10px 14px;" onclick="submitPostComment('${escapeHtml(postId)}')">Send</button>
+          </div>
+        `;
+        document.getElementById("postEngageModal").classList.add("open");
+        try { history.pushState({ modal: "postEngage" }, ""); } catch (_) {}
+        const inp = document.getElementById("newPostCommentInput");
+        if (inp) inp.focus();
+      };
+
+      window.submitPostComment = function(postId) {
+        if (!appState.user) return showToast("Please sign in first");
+        const inp = document.getElementById("newPostCommentInput");
+        const txt = inp ? inp.value.trim() : "";
+        if (!txt) return showToast("Write a comment first");
+        const commentObj = {
+          id: "cm_" + Date.now(),
+          postId,
+          uid: appState.user.uid,
+          authorName: appState.profile?.name || appState.user.displayName || "MK Member",
+          text: txt,
+          createdAt: Date.now()
+        };
+        const currentList = getPostCommentsList(postId);
+        currentList.push(commentObj);
+        appState.postComments[postId] = currentList;
+        writeJson(POST_COMMENTS_KEY, appState.postComments);
+        if (typeof window.__mkFirebaseAddPostComment === "function") {
+          window.__mkFirebaseAddPostComment(postId, commentObj);
+        }
+        renderHomeFeed();
+        openPostCommentsModal(postId);
+        showToast("Comment posted");
+      };
+
+      window.openPostViewersModal = function(postId) {
+        const post = appState.posts.find((x) => x.id === postId);
+        if (!post) return;
+        const viewers = Array.isArray(post.viewers) ? post.viewers : [];
+        const rowsHtml = viewers.length
+          ? viewers.map((uid) => {
+              const vu = getUserById(uid);
+              return `
+                <div class="chat-list-item" style="margin-bottom:8px; cursor:default;">
+                  <div class="user-row" onclick="closePostEngageModal(); openUserPopup('${escapeHtml(uid)}')">
+                    ${renderAvatarHtml(vu, "mini-avatar")}
+                    <div>
+                      <div style="font-weight:700; font-size:13px;">${escapeHtml(vu.name || "MK User")}</div>
+                      <div style="font-size:11px; color:var(--text-muted);">${uid === appState.user?.uid ? "You" : "Viewed post"}</div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join("")
+          : `<div style="font-size:12px; color:var(--text-muted);">No viewers recorded yet.</div>`;
+
+        document.getElementById("postEngageContent").innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h4>Post Viewers (${viewers.length})</h4>
+            <button class="btn-secondary" onclick="closePostEngageModal()">✕</button>
+          </div>
+          <div style="max-height:55vh; overflow-y:auto;">${rowsHtml}</div>
+        `;
+        document.getElementById("postEngageModal").classList.add("open");
+        try { history.pushState({ modal: "postEngage" }, ""); } catch (_) {}
+      };
+
+      window.closePostEngageModal = function(pop = true) {
+        const el = document.getElementById("postEngageModal");
+        if (el) el.classList.remove("open");
+        if (pop && history.state && history.state.modal === "postEngage") history.back();
+      };
+
       function renderHomeFeed() {
         const feed = document.getElementById("homeFeedList");
         if (!feed || !appState.user) return;
+        recordPostViewsLocal();
         if (!appState.posts.length) {
           feed.innerHTML = `<div class="post-card" style="text-align:center; color:var(--text-muted);">No posts yet. Tap + Create to share!</div>`;
           return;
@@ -2011,6 +2144,8 @@
         feed.innerHTML = appState.posts.map((p) => {
           const u = getUserById(p.uid);
           const liked = (p.likes || []).includes(appState.user.uid);
+          const commentCount = getPostCommentsList(p.id).length;
+          const viewerCount = (p.viewers || []).length;
           let mediaTag = "";
           if (p.mediaType === "video" && p.mediaData) mediaTag = `<video src="${p.mediaData}" controls class="post-media"></video>`;
           else if (p.mediaType === "audio" && p.mediaData) mediaTag = `<audio src="${p.mediaData}" controls style="width:100%; margin:10px 0;"></audio>`;
@@ -2029,8 +2164,10 @@
               </div>
               ${p.caption ? `<p style="font-size:14px;">${escapeHtml(p.caption)}</p>` : ""}
               ${mediaTag}
-              <div class="post-actions">
+              <div class="post-actions" style="flex-wrap:wrap;">
                 <button class="btn-secondary" onclick="toggleLikePost('${p.id}')">${liked ? "❤️" : "🤍"} ${(p.likes || []).length}</button>
+                <button class="btn-secondary" onclick="openPostCommentsModal('${p.id}')">💬 ${commentCount}</button>
+                <button class="btn-secondary" onclick="openPostViewersModal('${p.id}')">👁️ ${viewerCount} Viewers</button>
                 ${p.mediaData ? `<button class="btn-secondary" onclick="downloadWithWatermark('${p.mediaData}', ${p.mediaType === "video"}, 'MK-Post')">⬇ Download</button>` : ""}
               </div>
             </div>
@@ -2663,6 +2800,14 @@
 
       window.__mkFirebasePublishPost = async function(post) {
         try { await addDoc(collection(db, "posts"), post); } catch (_) {}
+      };
+
+      window.__mkFirebaseUpdatePostViewers = async function(postId, viewers) {
+        try { await updateDoc(doc(db, "posts", postId), { viewers }); } catch (_) {}
+      };
+
+      window.__mkFirebaseAddPostComment = async function(postId, commentObj) {
+        try { await addDoc(collection(db, "posts", postId, "comments"), commentObj); } catch (_) {}
       };
 
       window.__mkFirebasePublishStatus = async function(st) {
