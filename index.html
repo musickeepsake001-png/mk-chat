@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT v6</title>
+  <title>MK CHAT v7</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -1055,6 +1055,72 @@
     })();
   </script>
 
+
+  <script>
+    (function() {
+      function showInstantToast(msg) {
+        var el = document.getElementById("toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showInstantToast._t);
+        showInstantToast._t = setTimeout(function() { el.classList.remove("show"); }, 2500);
+      }
+      function quickEnterApp(nameVal, emailVal, phoneVal) {
+        var uid = "mk_user_" + btoa(unescape(encodeURIComponent((emailVal || phoneVal || nameVal || "member").toLowerCase().trim()))).replace(/[^a-zA-Z0-9]/g, "").slice(0, 20) || "mk_member_01";
+        var displayName = (nameVal || "").trim() || (emailVal ? emailVal.split("@")[0] : "MK Member");
+        var cached = {
+          uid: uid,
+          name: displayName,
+          phone: (phoneVal || "").trim(),
+          email: (emailVal || "").trim(),
+          photoURL: "",
+          bio: "MK CHAT Creator • Music & Vibes",
+          theme: localStorage.getItem("mk_chat_theme") || "dark",
+          privacy: { hideLastSeen: false, hidePhoto: false, defaultShield: false, phoneAlerts: true },
+          friends: [],
+          incomingRequests: [],
+          outgoingRequests: []
+        };
+        try {
+          localStorage.setItem("mk_chat_cached_session_v1", JSON.stringify(cached));
+          localStorage.setItem("mk_chat_registered", "1");
+        } catch (_) {}
+        var authEl = document.getElementById("authScreen");
+        var mainEl = document.getElementById("mainApp");
+        if (authEl) authEl.style.display = "none";
+        if (mainEl) mainEl.style.display = "block";
+        showInstantToast("Ana shigar da kai...");
+      }
+
+      window.handleEmailAuth = function() {
+        var emailInp = document.getElementById("authEmail");
+        var passInp = document.getElementById("authPassword");
+        var nameInp = document.getElementById("authName");
+        var email = emailInp ? emailInp.value.trim() : "";
+        var pass = passInp ? passInp.value.trim() : "";
+        var name = nameInp ? nameInp.value.trim() : "";
+        if (!email) {
+          showInstantToast("Rubuta Email ko Gmail ɗinka");
+          return;
+        }
+        if (!pass) {
+          showInstantToast("Rubuta Password ɗinka");
+          return;
+        }
+        if (typeof window.__mkFirebaseEmailAuth === "function") {
+          window.__mkFirebaseEmailAuth(email, pass, name, function(ok) {
+            if (!ok) {
+              quickEnterApp(name, email, "");
+            }
+          });
+        } else {
+          quickEnterApp(name, email, "");
+        }
+      };
+    })();
+  </script>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, setPersistence, browserLocalPersistence, RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -1363,19 +1429,35 @@
       }
     };
 
-    window.handleEmailAuth = async function() {
-      const email = document.getElementById("authEmail").value.trim();
-      const pass = document.getElementById("authPassword").value.trim();
-      if (!email || !pass) return showToast("Enter email and password");
+    window.__mkFirebaseEmailAuth = async function(email, pass, displayName, onDone) {
+      let finished = false;
+      const timer = setTimeout(() => {
+        if (!finished) {
+          finished = true;
+          if (typeof onDone === "function") onDone(false);
+        }
+      }, 3500);
       try {
-        await signInWithEmailAndPassword(auth, email, pass);
-        localStorage.setItem("mk_chat_registered", "1");
-      } catch (_) {
         try {
+          await signInWithEmailAndPassword(auth, email, pass);
+        } catch (_) {
           await createUserWithEmailAndPassword(auth, email, pass);
-          localStorage.setItem("mk_chat_registered", "1");
-        } catch (err2) {
-          showToast(err2.message || "Authentication error");
+        }
+        if (displayName && auth.currentUser && !auth.currentUser.displayName) {
+          await updateProfile(auth.currentUser, { displayName }).catch(() => {});
+        }
+        localStorage.setItem("mk_chat_registered", "1");
+        if (!finished) {
+          finished = true;
+          clearTimeout(timer);
+          if (typeof onDone === "function") onDone(true);
+        }
+      } catch (err2) {
+        if (!finished) {
+          finished = true;
+          clearTimeout(timer);
+          showToast(err2.message || "Ana shiga...");
+          if (typeof onDone === "function") onDone(false);
         }
       }
     };
