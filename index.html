@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT v12</title>
+  <title>MK CHAT v14</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -938,7 +938,7 @@
         <div class="composer-row">
           <button class="icon-btn" onclick="toggleEmojiBar()">😊</button>
           <label class="icon-btn" title="Upload photo, video, audio, or file">
-            📎<input type="file" id="chatFileInput" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" style="display:none;" onchange="handleChatFile(this)" />
+            📎<input type="file" id="chatFileInput" accept="image/*,video/*,audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.pdf,.doc,.docx,.txt,.zip,.apk" style="display:none;" onchange="handleChatFile(this)" />
           </label>
           <button class="icon-btn" title="Full-Screen Camera" onclick="openCameraModal('chat')">📸</button>
           <button class="icon-btn" id="voiceBtn" title="Voice Note" onclick="toggleVoiceNote()">🎤</button>
@@ -1044,6 +1044,47 @@
     <!-- PROFILE PHOTO OR STATUS CHOICE MODAL -->
     <div id="avatarChoiceModal" class="modal-overlay">
       <div class="modal-card" id="avatarChoiceContent"></div>
+    </div>
+
+    <!-- IN-APP AUDIO / VIDEO CALL OVERLAY -->
+    <div id="callOverlayModal" class="camera-fullscreen-overlay" style="z-index:85;">
+      <div class="camera-top-bar">
+        <div>
+          <div id="callPeerTitle" style="font-weight:800; font-size:16px;">Calling...</div>
+          <div id="callStatusLabel" style="font-size:12px; color:#e9d5ff;">Ringing...</div>
+        </div>
+        <button class="btn-secondary" onclick="endActiveCall()">✕ Close</button>
+      </div>
+      <video id="callRemoteVideo" class="camera-video-full" autoplay playsinline muted style="display:none;"></video>
+      <div id="callAudioStage" style="position:relative; z-index:2; margin:auto; text-align:center; padding:20px; color:#fff;">
+        <div id="callPeerAvatarBox" style="display:flex; justify-content:center; margin-bottom:14px;"></div>
+        <div id="callStageName" style="font-size:20px; font-weight:800; margin-bottom:6px;">MK User</div>
+        <div id="callStageSub" style="font-size:13px; color:#d8b4fe;">MK CHAT Voice / Video Call</div>
+      </div>
+      <div class="camera-bottom-bar" style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+        <button class="btn-secondary" id="callMuteBtn" onclick="toggleCallMute()">🎤 Mute</button>
+        <button class="btn-secondary" id="callCamBtn" style="display:none;" onclick="toggleCallCamera()">📹 Camera</button>
+        <button class="btn-primary" style="width:auto; padding:12px 22px; background:#dc2626;" onclick="endActiveCall()">📵 End Call</button>
+      </div>
+    </div>
+
+    <!-- INCOMING CALL REAL-TIME ALERT MODAL -->
+    <div id="incomingCallModal" class="camera-fullscreen-overlay" style="z-index:92; background:rgba(11,7,17,0.96);">
+      <div class="camera-top-bar">
+        <div>
+          <div id="incCallTypeLabel" style="font-weight:800; font-size:16px;">📞 Incoming Call</div>
+          <div style="font-size:12px; color:#e9d5ff;">MK CHAT Instant Ring</div>
+        </div>
+      </div>
+      <div style="position:relative; z-index:2; margin:auto; text-align:center; padding:20px; color:#fff;">
+        <div id="incCallAvatarBox" style="display:flex; justify-content:center; margin-bottom:14px;"></div>
+        <div id="incCallCallerName" style="font-size:22px; font-weight:800; margin-bottom:6px;">MK User</div>
+        <div id="incCallSub" style="font-size:13px; color:#d8b4fe;">Ringing now...</div>
+      </div>
+      <div class="camera-bottom-bar" style="display:flex; gap:14px; justify-content:center;">
+        <button class="btn-primary" style="width:auto; padding:14px 26px; background:#16a34a;" onclick="acceptIncomingCall()">✅ Answer</button>
+        <button class="btn-primary" style="width:auto; padding:14px 26px; background:#dc2626;" onclick="declineIncomingCall()">📵 Decline</button>
+      </div>
     </div>
 
     <!-- POST COMMENTS & VIEWERS MODAL -->
@@ -1184,7 +1225,13 @@
         statusQueue: [],
         statusIndex: 0,
         statusTimer: null,
-        isPublishing: false
+        isPublishing: false,
+        callStream: null,
+        callMuted: false,
+        callCamOff: false,
+        callType: null,
+        incomingCallData: null,
+        ringInterval: null
       };
 
       window.__mkAppState = appState;
@@ -1337,6 +1384,12 @@
         try {
           if (!history.state || !history.state.screen) {
             history.replaceState({ screen: getCurrentActiveScreen() }, "", "#" + getCurrentActiveScreen());
+          }
+        } catch (_) {}
+
+        try {
+          if ("Notification" in window && Notification.permission === "default") {
+            Notification.requestPermission().catch(() => {});
           }
         } catch (_) {}
 
@@ -2315,6 +2368,9 @@
         document.getElementById("emojiBar").innerHTML = EMOJIS.map((em) => `<button class="emoji-btn" onclick="insertEmoji('${em}')">${em}</button>`).join("");
         const chatId = getChatId(appState.user.uid, peerUid);
         renderLocalChatMessages(chatId);
+        if (typeof window.__mkFirebaseWatchChat === "function") {
+          window.__mkFirebaseWatchChat(chatId);
+        }
       };
 
       function renderLocalChatMessages(chatId) {
@@ -2325,10 +2381,22 @@
         box.innerHTML = msgs.map((m) => {
           const mine = m.senderId === appState.user.uid;
           let content = "";
-          if (m.mediaType === "image" && m.mediaData) content += `<img src="${m.mediaData}" style="max-width:210px; border-radius:10px; display:block; margin-bottom:4px;" />`;
-          else if (m.mediaType === "video" && m.mediaData) content += `<video src="${m.mediaData}" controls style="max-width:220px; border-radius:10px; display:block; margin-bottom:4px;"></video>`;
-          else if (m.mediaType === "audio" && m.mediaData) content += `<audio src="${m.mediaData}" controls style="max-width:210px; display:block; margin-bottom:4px;"></audio>`;
-          if (m.text) content += `<div>${escapeHtml(m.text)}</div>`;
+          if (m.mediaType === "image" && m.mediaData) {
+            content += `<img src="${m.mediaData}" style="max-width:210px; border-radius:10px; display:block; margin-bottom:4px;" />`;
+          } else if (m.mediaType === "video" && m.mediaData) {
+            content += `<video src="${m.mediaData}" controls style="max-width:220px; border-radius:10px; display:block; margin-bottom:4px;"></video>`;
+            content += `<button type="button" class="btn-secondary" style="padding:4px 8px; font-size:11px; margin-bottom:4px;" onclick="downloadWithWatermark('${m.mediaData}', true, 'MK-Video')">⬇ Save Video</button>`;
+          } else if (m.mediaType === "audio" && m.mediaData) {
+            content += `<div style="font-size:11px; font-weight:700; margin-bottom:4px;">🎵 ${escapeHtml(m.text || "Audio / Song")}</div>`;
+            content += `<audio src="${m.mediaData}" controls style="max-width:220px; width:100%; margin-bottom:4px;"></audio>`;
+            content += `<a href="${m.mediaData}" download="${escapeHtml(m.text || "mk-song.mp3")}" style="display:inline-block; font-size:11px; text-decoration:underline; color:inherit;">⬇ Download Song</a>`;
+          } else if (m.mediaType === "file" && m.mediaData) {
+            content += `<div style="font-size:12px; font-weight:700; margin-bottom:6px;">📄 ${escapeHtml(m.text || "Attached File")}</div>`;
+            content += `<a href="${m.mediaData}" download="${escapeHtml(m.text || "mk-file")}" class="btn-secondary" style="display:inline-block; text-decoration:none; padding:5px 10px; font-size:11px;">⬇ Download File</a>`;
+          }
+          if (m.text && m.mediaType !== "audio" && m.mediaType !== "file") {
+            content += `<div>${escapeHtml(m.text)}</div>`;
+          }
           const timeStr = new Date(m.createdAt || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
           return `<div class="msg-bubble ${mine ? "msg-out" : "msg-in"}">${content}<div style="font-size:10px; opacity:0.75; margin-top:4px; text-align:right;">${timeStr}</div></div>`;
         }).join("");
@@ -2349,14 +2417,55 @@
         if (pop && history.state && history.state.chatRoom) history.back();
       };
 
+      const mkLiveBus = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel("mk_chat_instant_bus_v1") : null;
+      if (mkLiveBus) {
+        mkLiveBus.onmessage = (ev) => {
+          const pkt = ev && ev.data;
+          if (!pkt || !appState.user) return;
+          if (pkt.type === "chat_msg" && pkt.msg) {
+            window.__mkReceiveInstantMessage(pkt.chatId, pkt.msg);
+          } else if (pkt.type === "incoming_call" && pkt.call && pkt.call.calleeId === appState.user.uid) {
+            window.__mkShowIncomingCall(pkt.call);
+          }
+        };
+      }
+
+      window.__mkReceiveInstantMessage = function(chatId, msg) {
+        if (!chatId || !msg) return;
+        if (!appState.chats[chatId]) appState.chats[chatId] = [];
+        const exists = appState.chats[chatId].some((x) => x.id === msg.id);
+        if (!exists) {
+          appState.chats[chatId].push(msg);
+          appState.chats[chatId].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          writeJson(CHATS_KEY, appState.chats);
+          if (appState.user && msg.senderId !== appState.user.uid) {
+            const sender = getUserById(msg.senderId);
+            const preview = msg.mediaType === "audio" ? "🎵 Sent an audio/song"
+              : msg.mediaType === "video" ? "🎬 Sent a video"
+              : msg.mediaType === "image" ? "🖼️ Sent a photo"
+              : msg.mediaType === "file" ? `📄 ${msg.text || "Sent a file"}`
+              : (msg.text || "New message");
+            triggerDeviceAlert("beep", sender.name || "MK CHAT", preview);
+            if (appState.activePeerId !== msg.senderId) {
+              showToast(`New from ${sender.name || "User"}: ${preview}`);
+            }
+          }
+        }
+        if (appState.activePeerId && getChatId(appState.user.uid, appState.activePeerId) === chatId) {
+          renderLocalChatMessages(chatId);
+        }
+        renderChatsTab();
+      };
+
       async function sendMessageToPeer(peerUid, text, mediaData = "", mediaType = "") {
         if (!appState.user || !peerUid) return;
         if (!checkFirestoreDataSize(mediaData, "Attachment")) return;
         const chatId = getChatId(appState.user.uid, peerUid);
         const now = Date.now();
         const msg = {
-          id: "msg_" + now,
+          id: "msg_" + now + "_" + Math.random().toString(36).slice(2, 6),
           senderId: appState.user.uid,
+          senderName: appState.profile?.name || appState.user.displayName || "MK Member",
           receiverId: peerUid,
           text,
           mediaData,
@@ -2369,7 +2478,13 @@
         appState.chats[chatId].push(msg);
         writeJson(CHATS_KEY, appState.chats);
         renderLocalChatMessages(chatId);
-        triggerDeviceAlert("beep", "MK CHAT", "Message sent");
+
+        if (mkLiveBus) {
+          try { mkLiveBus.postMessage({ type: "chat_msg", chatId, msg }); } catch (_) {}
+        }
+        if (typeof window.__mkFirebaseSendMessage === "function") {
+          window.__mkFirebaseSendMessage(chatId, msg);
+        }
       }
 
       window.sendTextMessage = async function() {
@@ -2381,11 +2496,20 @@
         await sendMessageToPeer(appState.activePeerId, txt);
       };
 
+      function detectMediaKind(file) {
+        const mime = (file.type || "").toLowerCase();
+        const name = (file.name || "").toLowerCase();
+        if (mime.startsWith("image/") || /\.(jpg|jpeg|png|gif|webp)$/.test(name)) return "image";
+        if (mime.startsWith("video/") || /\.(mp4|webm|mov|3gp|mkv)$/.test(name)) return "video";
+        if (mime.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|aac|flac)$/.test(name)) return "audio";
+        return "file";
+      }
+
       window.handleChatFile = async function(input) {
         if (!input.files || !input.files[0] || !appState.activePeerId) return;
         const f = input.files[0];
+        const mType = detectMediaKind(f);
         let dataUrl = await fileToDataUrl(f);
-        const mType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
         if (mType === "image") dataUrl = await compressImageDataUrl(dataUrl);
         input.value = "";
         if (!checkFirestoreDataSize(dataUrl, "File")) return;
@@ -2458,10 +2582,144 @@
         showToast(appState.disappearing ? "Disappearing messages (1h) ON" : "Disappearing messages OFF");
       };
 
-      window.startCall = function(type) {
+      window.startCall = async function(type) {
         const peer = getUserById(appState.activePeerId);
-        triggerDeviceAlert("ring", `Incoming/Outgoing ${type} call`, `Calling ${peer.name}...`);
-        showToast(`Ringing ${peer.name} (${type} call)...`);
+        appState.callType = type === "video" ? "video" : "audio";
+        appState.callMuted = false;
+        appState.callCamOff = false;
+
+        const overlay = document.getElementById("callOverlayModal");
+        const vidEl = document.getElementById("callRemoteVideo");
+        const camBtn = document.getElementById("callCamBtn");
+        const muteBtn = document.getElementById("callMuteBtn");
+
+        document.getElementById("callPeerTitle").textContent = appState.callType === "video" ? "📹 MK Video Call" : "📞 MK Voice Call";
+        document.getElementById("callStatusLabel").textContent = `Ringing ${peer.name || "User"}...`;
+        document.getElementById("callStageName").textContent = peer.name || "MK User";
+        document.getElementById("callStageSub").textContent = appState.callType === "video" ? "Video call active" : "Voice call active";
+        document.getElementById("callPeerAvatarBox").innerHTML = renderAvatarHtml(peer, "mini-avatar", "width:84px; height:84px; font-size:30px;", { clickable: false });
+
+        if (muteBtn) muteBtn.textContent = "🎤 Mute";
+        if (camBtn) {
+          camBtn.style.display = appState.callType === "video" ? "inline-block" : "none";
+          camBtn.textContent = "📹 Camera";
+        }
+        if (vidEl) {
+          vidEl.style.display = "none";
+          vidEl.srcObject = null;
+        }
+        if (overlay) overlay.classList.add("open");
+
+        const callPacket = {
+          id: "call_" + Date.now(),
+          callerId: appState.user.uid,
+          callerName: appState.profile?.name || appState.user.displayName || "MK Member",
+          calleeId: appState.activePeerId,
+          callType: appState.callType,
+          status: "ringing",
+          createdAt: Date.now()
+        };
+        if (mkLiveBus) {
+          try { mkLiveBus.postMessage({ type: "incoming_call", call: callPacket }); } catch (_) {}
+        }
+        if (typeof window.__mkFirebaseSignalCall === "function") {
+          window.__mkFirebaseSignalCall(callPacket);
+        }
+        triggerDeviceAlert("ring", `MK ${appState.callType} call`, `Calling ${peer.name || "User"}...`);
+
+        try {
+          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            const stream = await navigator.mediaDevices.getUserMedia({
+              audio: true,
+              video: appState.callType === "video" ? { facingMode: "user" } : false
+            });
+            appState.callStream = stream;
+            if (appState.callType === "video" && vidEl) {
+              vidEl.srcObject = stream;
+              vidEl.style.display = "block";
+            }
+            document.getElementById("callStatusLabel").textContent = `Connected • ${peer.name || "User"}`;
+          }
+        } catch (_) {
+          document.getElementById("callStatusLabel").textContent = `Ringing ${peer.name || "User"} (allow mic/camera for live media)`;
+        }
+      };
+
+      window.toggleCallMute = function() {
+        appState.callMuted = !appState.callMuted;
+        if (appState.callStream) {
+          appState.callStream.getAudioTracks().forEach((t) => { t.enabled = !appState.callMuted; });
+        }
+        const btn = document.getElementById("callMuteBtn");
+        if (btn) btn.textContent = appState.callMuted ? "🔇 Unmute" : "🎤 Mute";
+      };
+
+      window.toggleCallCamera = function() {
+        appState.callCamOff = !appState.callCamOff;
+        if (appState.callStream) {
+          appState.callStream.getVideoTracks().forEach((t) => { t.enabled = !appState.callCamOff; });
+        }
+        const btn = document.getElementById("callCamBtn");
+        if (btn) btn.textContent = appState.callCamOff ? "📷 Cam Off" : "📹 Camera";
+      };
+
+      window.__mkShowIncomingCall = function(callData) {
+        if (!callData || !appState.user || callData.calleeId !== appState.user.uid) return;
+        if (callData.status && callData.status !== "ringing") return;
+        if (Date.now() - (callData.createdAt || 0) > 45000) return;
+        appState.incomingCallData = callData;
+        const caller = getUserById(callData.callerId);
+        document.getElementById("incCallTypeLabel").textContent = callData.callType === "video" ? "📹 Incoming Video Call" : "📞 Incoming Voice Call";
+        document.getElementById("incCallCallerName").textContent = callData.callerName || caller.name || "MK User";
+        document.getElementById("incCallSub").textContent = "Tap Answer to connect immediately";
+        document.getElementById("incCallAvatarBox").innerHTML = renderAvatarHtml(caller, "mini-avatar", "width:84px; height:84px; font-size:30px;", { clickable: false });
+        document.getElementById("incomingCallModal").classList.add("open");
+        triggerDeviceAlert("ring", `Incoming ${callData.callType} call`, `${callData.callerName || caller.name || "MK User"} is calling...`);
+        clearInterval(appState.ringInterval);
+        appState.ringInterval = setInterval(() => {
+          if (document.getElementById("incomingCallModal").classList.contains("open")) {
+            triggerDeviceAlert("ring", "MK CHAT Ringing", "Incoming call");
+          } else {
+            clearInterval(appState.ringInterval);
+          }
+        }, 2500);
+      };
+
+      window.acceptIncomingCall = async function() {
+        clearInterval(appState.ringInterval);
+        const data = appState.incomingCallData;
+        document.getElementById("incomingCallModal").classList.remove("open");
+        if (!data) return;
+        if (typeof window.__mkFirebaseUpdateCallStatus === "function") {
+          window.__mkFirebaseUpdateCallStatus(data.calleeId, "answered");
+        }
+        openChatRoom(data.callerId);
+        await startCall(data.callType || "audio");
+      };
+
+      window.declineIncomingCall = function() {
+        clearInterval(appState.ringInterval);
+        const data = appState.incomingCallData;
+        document.getElementById("incomingCallModal").classList.remove("open");
+        appState.incomingCallData = null;
+        if (data && typeof window.__mkFirebaseUpdateCallStatus === "function") {
+          window.__mkFirebaseUpdateCallStatus(data.calleeId, "declined");
+        }
+        showToast("Call declined");
+      };
+
+      window.endActiveCall = function() {
+        clearInterval(appState.ringInterval);
+        if (appState.callStream) {
+          appState.callStream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+          appState.callStream = null;
+        }
+        const vidEl = document.getElementById("callRemoteVideo");
+        if (vidEl) { vidEl.srcObject = null; vidEl.style.display = "none"; }
+        const overlay = document.getElementById("callOverlayModal");
+        if (overlay) overlay.classList.remove("open");
+        appState.callType = null;
+        showToast("Call ended");
       };
 
       async function startCameraStream() {
@@ -2814,6 +3072,47 @@
         try { await addDoc(collection(db, "statuses"), st); } catch (_) {}
       };
 
+      window.__mkFirebaseSendMessage = async function(chatId, msg) {
+        try {
+          await setDoc(doc(db, "chats", chatId, "messages", msg.id), msg);
+          await setDoc(doc(db, "inbox_pings", msg.receiverId), {
+            chatId,
+            lastMsg: msg,
+            updatedAt: Date.now()
+          }, { merge: true });
+        } catch (_) {}
+      };
+
+      const watchedChats = new Set();
+      window.__mkFirebaseWatchChat = function(chatId) {
+        if (!chatId || watchedChats.has(chatId)) return;
+        watchedChats.add(chatId);
+        try {
+          onSnapshot(query(collection(db, "chats", chatId, "messages"), orderBy("createdAt", "asc")), (snap) => {
+            snap.docChanges().forEach((chg) => {
+              if (chg.type === "added" || chg.type === "modified") {
+                const m = chg.doc.data();
+                if (typeof window.__mkReceiveInstantMessage === "function") {
+                  window.__mkReceiveInstantMessage(chatId, m);
+                }
+              }
+            });
+          });
+        } catch (_) {}
+      };
+
+      window.__mkFirebaseSignalCall = async function(callPacket) {
+        try {
+          await setDoc(doc(db, "calls", callPacket.calleeId), callPacket);
+        } catch (_) {}
+      };
+
+      window.__mkFirebaseUpdateCallStatus = async function(calleeId, status) {
+        try {
+          await updateDoc(doc(db, "calls", calleeId), { status, updatedAt: Date.now() });
+        } catch (_) {}
+      };
+
       window.__mkFirebaseSignOut = async function() {
         try { await signOut(auth); } catch (_) {}
       };
@@ -2822,6 +3121,7 @@
       window.__mkStartListeners = function() {
         if (listenersStarted) return;
         listenersStarted = true;
+        const myUid = (auth.currentUser && auth.currentUser.uid) || (window.__mkAppState && window.__mkAppState.user && window.__mkAppState.user.uid);
         try {
           onSnapshot(collection(db, "users"), (snap) => {
             const remoteUsers = snap.docs.map((d) => d.data());
@@ -2837,6 +3137,34 @@
               if (typeof window.__mkRenderAll === "function") window.__mkRenderAll();
             }
           });
+          onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc")), (snap) => {
+            const remoteStatuses = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            if (remoteStatuses.length && window.__mkAppState) {
+              window.__mkAppState.statuses = remoteStatuses;
+              if (typeof window.__mkRenderAll === "function") window.__mkRenderAll();
+            }
+          });
+          if (myUid) {
+            onSnapshot(doc(db, "inbox_pings", myUid), (snap) => {
+              if (snap.exists()) {
+                const data = snap.data();
+                if (data && data.chatId && data.lastMsg) {
+                  window.__mkFirebaseWatchChat(data.chatId);
+                  if (typeof window.__mkReceiveInstantMessage === "function") {
+                    window.__mkReceiveInstantMessage(data.chatId, data.lastMsg);
+                  }
+                }
+              }
+            });
+            onSnapshot(doc(db, "calls", myUid), (snap) => {
+              if (snap.exists()) {
+                const callData = snap.data();
+                if (callData && callData.status === "ringing" && typeof window.__mkShowIncomingCall === "function") {
+                  window.__mkShowIncomingCall(callData);
+                }
+              }
+            });
+          }
         } catch (_) {}
       };
 
