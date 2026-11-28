@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT v17</title>
+  <title>MK CHAT v16</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -1137,14 +1137,12 @@
 
       const DEFAULT_PRIVACY = { hideLastSeen: false, hidePhoto: false, defaultShield: false, phoneAlerts: true };
       const FILTERS = [
-        { id: "studio_glow", label: "✨ MK Studio Glow", css: "contrast(1.14) saturate(1.32) brightness(1.08)" },
-        { id: "golden_hour", label: "🌅 Golden Hour", css: "sepia(0.38) saturate(1.55) contrast(1.12) brightness(1.05)" },
-        { id: "mk_violet", label: "💜 MK Royal Violet", css: "contrast(1.22) saturate(1.55) hue-rotate(278deg) brightness(1.04)" },
-        { id: "cyber_pop", label: "⚡ Cyber Pop", css: "contrast(1.32) saturate(1.75) hue-rotate(25deg) brightness(1.06)" },
-        { id: "crystal_hd", label: "💎 Crystal Portrait", css: "contrast(1.25) saturate(1.22) brightness(1.09)" },
-        { id: "velvet_noir", label: "🎬 Velvet Noir", css: "grayscale(1) contrast(1.42) brightness(0.98)" },
-        { id: "pastel_dream", label: "🌸 Pastel Dream", css: "saturate(1.28) contrast(0.96) brightness(1.12)" },
-        { id: "amber_night", label: "🌙 Amber Night", css: "sepia(0.45) contrast(1.22) saturate(1.4) brightness(0.96)" },
+        { id: "neon", label: "MK Neon", css: "contrast(1.25) saturate(1.6) hue-rotate(285deg)" },
+        { id: "purple", label: "Purple Vibe", css: "saturate(1.45) brightness(1.06) hue-rotate(-15deg)" },
+        { id: "warm", label: "Warm Glow", css: "sepia(0.32) saturate(1.35)" },
+        { id: "crisp", label: "Crisp HD", css: "contrast(1.3) brightness(1.05)" },
+        { id: "cinema", label: "Cinema Noir", css: "grayscale(1) contrast(1.35)" },
+        { id: "vintage", label: "Vintage", css: "sepia(0.5) contrast(1.1)" },
         { id: "none", label: "Normal", css: "none" }
       ];
       const EMOJIS = ["😀", "😂", "❤️", "🔥", "🎶", "👏", "😍", "🙏", "💯", "✨", "🥳", "😢"];
@@ -1492,7 +1490,7 @@
         cameraStream: null,
         cameraFacing: "user",
         cameraTarget: "post",
-        activeFilter: "studio_glow",
+        activeFilter: "neon",
         pendingCameraMedia: "",
         pendingCameraType: "",
         pendingProfilePhoto: "",
@@ -3019,7 +3017,7 @@
 
       window.openCameraModal = async function(target = "post") {
         appState.cameraTarget = target;
-        if (!appState.activeFilter) appState.activeFilter = "studio_glow";
+        if (!appState.activeFilter) appState.activeFilter = "neon";
         document.getElementById("cameraModal").classList.add("open");
         try { history.pushState({ modal: "camera" }, ""); } catch (_) {}
         document.getElementById("filterStrip").innerHTML = FILTERS.map((f) =>
@@ -3092,12 +3090,6 @@
         const filterObj = FILTERS.find((x) => x.id === appState.activeFilter);
         if (filterObj && filterObj.css !== "none") ctx.filter = filterObj.css;
         ctx.drawImage(vid, 0, 0, width, height);
-        ctx.filter = "none";
-        const grad = ctx.createRadialGradient(width * 0.5, height * 0.45, Math.min(width, height) * 0.22, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
-        grad.addColorStop(0, "rgba(255,255,255,0.03)");
-        grad.addColorStop(1, "rgba(10,5,20,0.34)");
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, width, height);
         const stamped = await applyWatermarkToImage(canvas.toDataURL("image/jpeg", 0.85), "MK CHAT");
         if (!checkFirestoreDataSize(stamped, "Photo")) return;
         if (appState.cameraTarget === "chat" && appState.activePeerId) {
