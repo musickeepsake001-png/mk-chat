@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#14091d" />
-  <title>MK CHAT</title>
+  <title>MK CHAT v6</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -1031,6 +1031,29 @@
       <div class="modal-card" id="fullPhotoContent"></div>
     </div>
   </div>
+
+
+  <script>
+    (function() {
+      window.switchAuthTab = window.switchAuthTab || function(mode) {
+        var tPhone = document.getElementById("tabPhone");
+        var tEmail = document.getElementById("tabEmail");
+        var pBox = document.getElementById("phoneAuthBox");
+        var eBox = document.getElementById("emailAuthBox");
+        if (tPhone) tPhone.classList.toggle("active", mode === "phone");
+        if (tEmail) tEmail.classList.toggle("active", mode === "email");
+        if (pBox) pBox.style.display = mode === "phone" ? "block" : "none";
+        if (eBox) eBox.style.display = mode === "email" ? "block" : "none";
+      };
+      window.togglePasswordVisibility = window.togglePasswordVisibility || function() {
+        var inp = document.getElementById("authPassword");
+        var btn = document.querySelector(".pass-toggle");
+        if (!inp || !btn) return;
+        if (inp.type === "password") { inp.type = "text"; btn.textContent = "Hide"; }
+        else { inp.type = "password"; btn.textContent = "Show"; }
+      };
+    })();
+  </script>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
