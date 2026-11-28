@@ -367,6 +367,7 @@
       align-items: center;
       justify-content: center;
       font-weight: 700;
+      flex-shrink: 0;
     }
 
     .post-media {
@@ -554,7 +555,7 @@
     .modal-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.78);
+      background: rgba(0, 0, 0, 0.82);
       z-index: 70;
       display: none;
       align-items: center;
@@ -577,6 +578,50 @@
       padding: 18px;
     }
 
+    /* FULL SCREEN CAMERA */
+    .camera-fullscreen-overlay {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+      z-index: 80;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .camera-fullscreen-overlay.open {
+      display: flex;
+    }
+
+    .camera-top-bar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent);
+      color: #fff;
+    }
+
+    .camera-video-full {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+    }
+
+    .camera-bottom-bar {
+      position: relative;
+      z-index: 2;
+      padding: 14px 16px 24px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.82), transparent);
+    }
+
     .filter-strip {
       display: flex;
       gap: 8px;
@@ -588,9 +633,9 @@
     .filter-chip {
       padding: 6px 12px;
       border-radius: 999px;
-      border: 1px solid var(--border-soft);
-      background: var(--bg-elevated);
-      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(20, 9, 29, 0.65);
+      color: #fff;
       font-size: 12px;
       white-space: nowrap;
       cursor: pointer;
@@ -598,8 +643,17 @@
 
     .filter-chip.active {
       background: var(--grad);
-      color: #fff;
       border: none;
+    }
+
+    .privacy-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border-soft);
+      font-size: 13px;
     }
 
     .toast {
@@ -614,7 +668,7 @@
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
-      z-index: 90;
+      z-index: 95;
       display: none;
     }
 
@@ -684,8 +738,8 @@
           <div class="brand-title">MK CHAT</div>
         </div>
         <div class="header-actions">
-          <button class="icon-btn" title="Camera & Filters" onclick="openCameraModal('post')">📷</button>
-          <button class="icon-btn" title="Themes & Settings" onclick="openScreen('profile'); openSettingsModal();">⚙️</button>
+          <button class="icon-btn" title="Full-Screen Camera & Auto Filters" onclick="openCameraModal('post')">📷</button>
+          <button class="icon-btn" title="Themes & Privacy" onclick="openSettingsModal()">⚙️</button>
         </div>
       </header>
 
@@ -721,11 +775,13 @@
               <textarea id="createCaption" class="textarea-box" rows="3" placeholder="Write something..."></textarea>
             </div>
             <div class="field-group">
-              <label class="field-label">Photo or Video File (or use Camera)</label>
-              <input id="createFileInput" class="input-box" type="file" accept="image/*,video/*,audio/*" />
+              <label class="field-label">Upload Photo, Video, or Audio From Device</label>
+              <input id="createFileInput" class="input-box" type="file" accept="image/*,video/*,audio/*" onchange="handleCreateFileChange(this)" />
             </div>
+            <div id="createPreviewBox" style="margin-bottom:12px;"></div>
             <div style="display:flex; gap:8px; margin-bottom:12px;">
-              <button type="button" class="btn-secondary" style="flex:1;" onclick="openCameraModal('create')">📷 Use Camera + Filters</button>
+              <button type="button" class="btn-secondary" style="flex:1;" onclick="openCameraModal('create')">📷 Full-Screen Camera + Filters</button>
+              <button type="button" class="btn-secondary" style="flex:1;" onclick="triggerCreateGalleryPick()">📁 Upload Media</button>
             </div>
             <button class="btn-primary" onclick="publishContent()">Publish Now</button>
           </div>
@@ -754,6 +810,10 @@
               <button class="btn-secondary" onclick="setAppTheme('emerald')">Emerald</button>
               <button class="btn-secondary" onclick="setAppTheme('royal')">Royal Gold</button>
             </div>
+          </div>
+          <div class="post-card">
+            <h4 style="margin-bottom:8px;">Privacy & Phone Alerts</h4>
+            <button class="btn-secondary" style="width:100%;" onclick="openSettingsModal()">Open Privacy & Sound Controls</button>
           </div>
         </section>
       </main>
@@ -807,28 +867,82 @@
         </div>
         <div class="composer-row">
           <button class="icon-btn" onclick="toggleEmojiBar()">😊</button>
-          <label class="icon-btn" title="Send song, video, image, or document">
-            📎<input type="file" id="chatFileInput" style="display:none;" onchange="handleChatFile(this)" />
+          <label class="icon-btn" title="Upload photo, video, audio, or file">
+            📎<input type="file" id="chatFileInput" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" style="display:none;" onchange="handleChatFile(this)" />
           </label>
-          <button class="icon-btn" id="voiceBtn" title="Hold or tap for Voice Note" onclick="toggleVoiceNote()">🎤</button>
+          <button class="icon-btn" title="Full-Screen Camera" onclick="openCameraModal('chat')">📸</button>
+          <button class="icon-btn" id="voiceBtn" title="Voice Note" onclick="toggleVoiceNote()">🎤</button>
           <textarea id="chatInput" class="auto-textarea" rows="1" placeholder="Type a message..." oninput="autoGrowTextarea(this)"></textarea>
           <button class="btn-primary" style="width:auto; padding:10px 14px;" onclick="sendTextMessage()">➤</button>
         </div>
       </div>
     </div>
 
-    <!-- CAMERA & FILTERS MODAL -->
-    <div id="cameraModal" class="modal-overlay">
-      <div class="modal-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <h4>MK CHAT Camera & Filters</h4>
+    <!-- FULL-SCREEN CAMERA & AUTO FILTERS OVERLAY -->
+    <div id="cameraModal" class="camera-fullscreen-overlay">
+      <div class="camera-top-bar">
+        <div>
+          <div style="font-weight:700; font-size:15px;">MK CHAT Full-Screen Camera</div>
+          <div id="activeFilterLabel" style="font-size:11px; color:#e9d5ff;">Auto Filter: MK Neon</div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-secondary" onclick="switchCameraFacing()">🔄 Flip</button>
           <button class="btn-secondary" onclick="closeCameraModal()">✕</button>
         </div>
-        <video id="cameraVideo" autoplay playsinline muted style="width:100%; border-radius:14px; background:#000; max-height:280px; object-fit:cover;"></video>
+      </div>
+
+      <video id="cameraVideo" class="camera-video-full" autoplay playsinline muted></video>
+
+      <div class="camera-bottom-bar">
         <div class="filter-strip" id="filterStrip"></div>
         <div style="display:flex; gap:8px; margin-top:10px;">
           <button class="btn-primary" style="flex:1;" onclick="captureCameraPhoto()">📸 Snap Photo</button>
           <button class="btn-secondary" id="recordVideoBtn" style="flex:1;" onclick="toggleCameraRecording()">🎥 Record Video</button>
+          <button class="btn-secondary" style="flex:1;" onclick="uploadFromCameraGallery()">📁 Upload</button>
+        </div>
+        <input type="file" id="cameraGalleryInput" accept="image/*,video/*" style="display:none;" onchange="handleCameraGalleryPick(this)" />
+      </div>
+    </div>
+
+    <!-- THEMES & PRIVACY SETTINGS MODAL -->
+    <div id="settingsModal" class="modal-overlay">
+      <div class="modal-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h4>Themes, Privacy & Device Alerts</h4>
+          <button class="btn-secondary" onclick="closeSettingsModal()">✕</button>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Select Theme</label>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <button class="btn-secondary" onclick="setAppTheme('dark')">Dark Neon</button>
+            <button class="btn-secondary" onclick="setAppTheme('light')">Light Mode</button>
+            <button class="btn-secondary" onclick="setAppTheme('midnight')">Midnight Blue</button>
+            <button class="btn-secondary" onclick="setAppTheme('emerald')">Emerald</button>
+            <button class="btn-secondary" onclick="setAppTheme('royal')">Royal Gold</button>
+          </div>
+        </div>
+
+        <div class="privacy-row">
+          <span>Hide Online & Last Seen Status</span>
+          <input type="checkbox" id="privHideLastSeen" onchange="savePrivacySettings()" />
+        </div>
+        <div class="privacy-row">
+          <span>Hide Profile Photo From Non-Friends</span>
+          <input type="checkbox" id="privHidePhoto" onchange="savePrivacySettings()" />
+        </div>
+        <div class="privacy-row">
+          <span>Enable Chat Anti-Peep Blur by Default</span>
+          <input type="checkbox" id="privDefaultShield" onchange="savePrivacySettings()" />
+        </div>
+        <div class="privacy-row">
+          <span>Phone Ring, Beep & Vibration Alerts</span>
+          <input type="checkbox" id="privPhoneAlerts" checked onchange="savePrivacySettings()" />
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:14px;">
+          <button class="btn-secondary" style="flex:1;" onclick="testPhoneRingAndNotify()">🔔 Test Ring & Alert</button>
+          <button class="btn-primary" style="flex:1;" onclick="closeSettingsModal()">Done</button>
         </div>
       </div>
     </div>
@@ -872,7 +986,6 @@
       doc,
       setDoc,
       getDoc,
-      getDocs,
       addDoc,
       updateDoc,
       onSnapshot,
@@ -895,6 +1008,13 @@
     const auth = getAuth(app);
     const db = getFirestore(app);
 
+    const savedPrivacy = JSON.parse(localStorage.getItem("mk_chat_privacy") || "null") || {
+      hideLastSeen: false,
+      hidePhoto: false,
+      defaultShield: false,
+      phoneAlerts: true
+    };
+
     const state = {
       user: null,
       profile: null,
@@ -903,29 +1023,34 @@
       statuses: [],
       activePeerId: null,
       disappearing: false,
-      privacyShield: false,
+      privacyShield: !!savedPrivacy.defaultShield,
       peekActive: false,
       phoneConfirmation: null,
       cameraStream: null,
+      cameraFacing: "user",
       cameraTarget: "post",
-      activeFilter: "none",
+      activeFilter: "neon",
+      pendingCameraMedia: "",
+      pendingCameraType: "",
+      pendingProfilePhoto: "",
       mediaRecorder: null,
       recordedChunks: [],
       voiceRecorder: null,
       voiceChunks: [],
       statusQueue: [],
       statusIndex: 0,
-      statusTimer: null
+      statusTimer: null,
+      lastNotifiedMsgId: null
     };
 
     const FILTERS = [
-      { id: "none", label: "Normal", css: "none" },
       { id: "neon", label: "MK Neon", css: "contrast(1.25) saturate(1.6) hue-rotate(285deg)" },
       { id: "purple", label: "Purple Vibe", css: "saturate(1.45) brightness(1.06) hue-rotate(-15deg)" },
       { id: "warm", label: "Warm Glow", css: "sepia(0.32) saturate(1.35)" },
       { id: "crisp", label: "Crisp HD", css: "contrast(1.3) brightness(1.05)" },
       { id: "cinema", label: "Cinema Noir", css: "grayscale(1) contrast(1.35)" },
-      { id: "vintage", label: "Vintage", css: "sepia(0.5) contrast(1.1)" }
+      { id: "vintage", label: "Vintage", css: "sepia(0.5) contrast(1.1)" },
+      { id: "none", label: "Normal", css: "none" }
     ];
 
     const EMOJIS = ["😀", "😂", "❤️", "🔥", "🎶", "👏", "😍", "🙏", "💯", "✨", "🥳", "😢"];
@@ -937,28 +1062,59 @@
       setTimeout(() => el.classList.remove("show"), 2400);
     }
 
-    function playBeep(freq = 740, duration = 0.14) {
+    function triggerDeviceAlert(type = "beep", title = "MK CHAT", body = "New alert") {
+      if (!savedPrivacy.phoneAlerts) return;
+      try {
+        if (navigator.vibrate) {
+          navigator.vibrate(type === "ring" ? [300, 150, 300, 150, 400] : [120, 60, 120]);
+        }
+      } catch (_) {}
+
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = freq;
-        gain.gain.value = 0.12;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        setTimeout(() => {
-          osc.stop();
-          ctx.close();
-        }, duration * 1000);
+        const playTone = (freq, startOffset, dur) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type === "ring" ? "triangle" : "sine";
+          osc.frequency.value = freq;
+          gain.gain.value = 0.14;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + startOffset);
+          osc.stop(ctx.currentTime + startOffset + dur);
+        };
+
+        if (type === "ring") {
+          playTone(587.33, 0, 0.22);
+          playTone(783.99, 0.24, 0.22);
+          playTone(987.77, 0.48, 0.32);
+          playTone(783.99, 0.85, 0.28);
+        } else {
+          playTone(740, 0, 0.14);
+          setTimeout(() => ctx.close().catch(() => {}), 300);
+          return;
+        }
+        setTimeout(() => ctx.close().catch(() => {}), 1300);
       } catch (_) {}
+
+      if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
+        try {
+          new Notification(title, { body, icon: "icon-192.png" });
+        } catch (_) {}
+      }
     }
 
-    function playRingtone() {
-      playBeep(587, 0.18);
-      setTimeout(() => playBeep(784, 0.22), 210);
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
     }
+
+    window.testPhoneRingAndNotify = function() {
+      if ("Notification" in window && Notification.permission === "default") {
+        Notification.requestPermission().catch(() => {});
+      }
+      triggerDeviceAlert("ring", "MK CHAT Ring & Alert", "Phone ring, beep, and vibration test");
+      showToast("Testing ring, beep & vibration");
+    };
 
     window.setAppTheme = async function(themeName) {
       document.body.setAttribute("data-theme", themeName);
@@ -966,13 +1122,49 @@
       if (state.user) {
         await updateDoc(doc(db, "users", state.user.uid), { theme: themeName }).catch(() => {});
       }
-      showToast("Theme applied across MK CHAT");
+      showToast(`Theme switched to ${themeName}`);
     };
 
     const savedTheme = localStorage.getItem("mk_chat_theme");
     if (savedTheme) {
       document.body.setAttribute("data-theme", savedTheme);
     }
+
+    window.openSettingsModal = function() {
+      document.getElementById("privHideLastSeen").checked = !!savedPrivacy.hideLastSeen;
+      document.getElementById("privHidePhoto").checked = !!savedPrivacy.hidePhoto;
+      document.getElementById("privDefaultShield").checked = !!savedPrivacy.defaultShield;
+      document.getElementById("privPhoneAlerts").checked = savedPrivacy.phoneAlerts !== false;
+      document.getElementById("settingsModal").classList.add("open");
+      history.pushState({ modal: "settings" }, "");
+    };
+
+    window.closeSettingsModal = function(pop = true) {
+      document.getElementById("settingsModal").classList.remove("open");
+      if (pop && history.state?.modal === "settings") history.back();
+    };
+
+    window.savePrivacySettings = async function() {
+      savedPrivacy.hideLastSeen = document.getElementById("privHideLastSeen").checked;
+      savedPrivacy.hidePhoto = document.getElementById("privHidePhoto").checked;
+      savedPrivacy.defaultShield = document.getElementById("privDefaultShield").checked;
+      savedPrivacy.phoneAlerts = document.getElementById("privPhoneAlerts").checked;
+      localStorage.setItem("mk_chat_privacy", JSON.stringify(savedPrivacy));
+
+      state.privacyShield = savedPrivacy.defaultShield;
+      const room = document.getElementById("chatRoom");
+      room.classList.toggle("shield-blur", state.privacyShield);
+      document.getElementById("privacyShieldBtn").classList.toggle("active", state.privacyShield);
+      document.getElementById("shieldPeekBar").style.display = state.privacyShield ? "flex" : "none";
+
+      if (state.user) {
+        await updateDoc(doc(db, "users", state.user.uid), {
+          privacy: savedPrivacy,
+          online: !savedPrivacy.hideLastSeen
+        }).catch(() => {});
+      }
+      showToast("Privacy settings updated");
+    };
 
     window.switchAuthTab = function(mode) {
       document.getElementById("tabPhone").classList.toggle("active", mode === "phone");
@@ -1011,6 +1203,7 @@
           if (!otp) return showToast("Enter OTP code");
           await state.phoneConfirmation.confirm(otp);
           state.phoneConfirmation = null;
+          localStorage.setItem("mk_chat_registered", "1");
         }
       } catch (err) {
         showToast(err.message || "Phone sign-in failed");
@@ -1024,9 +1217,11 @@
 
       try {
         await signInWithEmailAndPassword(auth, email, pass);
+        localStorage.setItem("mk_chat_registered", "1");
       } catch (_) {
         try {
           await createUserWithEmailAndPassword(auth, email, pass);
+          localStorage.setItem("mk_chat_registered", "1");
         } catch (err2) {
           showToast(err2.message || "Authentication error");
         }
@@ -1042,10 +1237,12 @@
         name: displayName,
         phone: firebaseUser.phoneNumber || "",
         email: firebaseUser.email || "",
+        photoURL: firebaseUser.photoURL || "",
         bio: "MK CHAT Creator • Music & Vibes",
-        online: true,
+        online: !savedPrivacy.hideLastSeen,
         lastSeen: Date.now(),
         theme: localStorage.getItem("mk_chat_theme") || "dark",
+        privacy: savedPrivacy,
         friends: [],
         incomingRequests: [],
         outgoingRequests: []
@@ -1054,8 +1251,15 @@
         await setDoc(ref, baseData);
         state.profile = baseData;
       } else {
-        await updateDoc(ref, { online: true, lastSeen: Date.now(), name: snap.data().name || displayName });
-        state.profile = { ...baseData, ...snap.data(), online: true };
+        const existing = snap.data();
+        const mergedPrivacy = { ...savedPrivacy, ...(existing.privacy || {}) };
+        await updateDoc(ref, {
+          online: !mergedPrivacy.hideLastSeen,
+          lastSeen: Date.now(),
+          name: existing.name || displayName,
+          privacy: mergedPrivacy
+        });
+        state.profile = { ...baseData, ...existing, privacy: mergedPrivacy, online: !mergedPrivacy.hideLastSeen };
       }
       if (state.profile.theme) {
         document.body.setAttribute("data-theme", state.profile.theme);
@@ -1067,6 +1271,7 @@
 
     onAuthStateChanged(auth, async (user) => {
       if (user) {
+        localStorage.setItem("mk_chat_registered", "1");
         state.user = user;
         await ensureUserDoc(user);
         document.getElementById("authScreen").style.display = "none";
@@ -1074,8 +1279,8 @@
         startRealtimeListeners();
       } else {
         state.user = null;
-        document.getElementById("authScreen").style.display = "block";
         document.getElementById("mainApp").style.display = "none";
+        document.getElementById("authScreen").style.display = "block";
       }
     });
 
@@ -1114,20 +1319,24 @@
     };
 
     window.addEventListener("popstate", () => {
-      if (document.getElementById("chatRoom").classList.contains("open")) {
+      if (document.getElementById("cameraModal").classList.contains("open")) {
+        closeCameraModal(false);
+      } else if (document.getElementById("settingsModal").classList.contains("open")) {
+        closeSettingsModal(false);
+      } else if (document.getElementById("chatRoom").classList.contains("open")) {
         closeChatRoom(false);
       } else if (document.getElementById("statusModal").classList.contains("open")) {
         closeStatusModal(false);
       } else if (document.getElementById("userPopupModal").classList.contains("open")) {
         closeUserPopup(false);
-      } else if (document.getElementById("cameraModal").classList.contains("open")) {
-        closeCameraModal(false);
       } else {
         openScreen("home", false);
       }
     });
 
-    function formatLastSeen(ts) {
+    function formatLastSeen(userObj) {
+      if (userObj?.privacy?.hideLastSeen) return "Last seen hidden";
+      const ts = userObj?.lastSeen;
       if (!ts) return "Offline";
       const diffMs = Date.now() - ts;
       const mins = Math.floor(diffMs / 60000);
@@ -1142,7 +1351,22 @@
     }
 
     function isFriend(uid) {
-      return uid === state.user.uid || (state.profile?.friends || []).includes(uid);
+      return uid === state.user?.uid || (state.profile?.friends || []).includes(uid);
+    }
+
+    function canSeeUserPhoto(userObj) {
+      if (!userObj?.photoURL) return false;
+      if (userObj.uid === state.user?.uid) return true;
+      if (userObj?.privacy?.hidePhoto && !isFriend(userObj.uid)) return false;
+      return true;
+    }
+
+    function renderAvatarHtml(userObj, sizeClass = "mini-avatar", extraStyle = "") {
+      const initial = (userObj?.name || "U")[0].toUpperCase();
+      if (canSeeUserPhoto(userObj)) {
+        return `<img src="${userObj.photoURL}" alt="${userObj.name || "User"}" class="${sizeClass}" style="${extraStyle}" />`;
+      }
+      return `<div class="${sizeClass}" style="${extraStyle}">${initial}</div>`;
     }
 
     async function fileToDataUrl(file) {
@@ -1195,6 +1419,35 @@
       }
     };
 
+    window.triggerCreateGalleryPick = function() {
+      document.getElementById("createFileInput").click();
+    };
+
+    window.handleCreateFileChange = async function(input) {
+      if (!input.files || !input.files[0]) return;
+      const f = input.files[0];
+      const dataUrl = await fileToDataUrl(f);
+      const mType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
+      state.pendingCameraMedia = dataUrl;
+      state.pendingCameraType = mType;
+      renderCreatePreview();
+    };
+
+    function renderCreatePreview() {
+      const box = document.getElementById("createPreviewBox");
+      if (!state.pendingCameraMedia) {
+        box.innerHTML = "";
+        return;
+      }
+      if (state.pendingCameraType === "video") {
+        box.innerHTML = `<video src="${state.pendingCameraMedia}" controls class="post-media"></video>`;
+      } else if (state.pendingCameraType === "audio") {
+        box.innerHTML = `<audio src="${state.pendingCameraMedia}" controls style="width:100%;"></audio>`;
+      } else {
+        box.innerHTML = `<img src="${state.pendingCameraMedia}" class="post-media" />`;
+      }
+    }
+
     window.publishContent = async function() {
       const dest = document.getElementById("createType").value;
       const caption = document.getElementById("createCaption").value.trim();
@@ -1202,7 +1455,7 @@
       let mediaData = state.pendingCameraMedia || "";
       let mediaType = state.pendingCameraType || "";
 
-      if (fileInput.files && fileInput.files[0]) {
+      if (!mediaData && fileInput.files && fileInput.files[0]) {
         const f = fileInput.files[0];
         mediaData = await fileToDataUrl(f);
         mediaType = f.type.startsWith("video") ? "video" : (f.type.startsWith("audio") ? "audio" : "image");
@@ -1238,6 +1491,7 @@
       fileInput.value = "";
       state.pendingCameraMedia = "";
       state.pendingCameraType = "";
+      renderCreatePreview();
       openScreen("home");
     };
 
@@ -1247,7 +1501,7 @@
       let html = `
         <div class="status-item" onclick="${myStatus ? `openStatusForUser('${state.user.uid}')` : `openScreen('create')`}">
           <div class="status-ring ${myStatus ? "" : "seen"}">
-            <div class="avatar-circle">${(state.profile?.name || "M")[0]}</div>
+            ${renderAvatarHtml(state.profile, "avatar-circle")}
           </div>
           <div class="status-name">${myStatus ? "My Status" : "+ Status"}</div>
         </div>
@@ -1268,7 +1522,7 @@
         html += `
           <div class="status-item" onclick="openStatusForUser('${uid}')">
             <div class="status-ring ${allSeen ? "seen" : ""}">
-              <div class="avatar-circle">${(u.name || "U")[0]}</div>
+              ${renderAvatarHtml(u, "avatar-circle")}
             </div>
             <div class="status-name">${u.name}</div>
           </div>
@@ -1354,7 +1608,7 @@
           <div class="post-card">
             <div class="post-head">
               <div class="user-row" onclick="openUserPopup('${p.uid}')">
-                <div class="mini-avatar">${(u.name || "U")[0]}</div>
+                ${renderAvatarHtml(u, "mini-avatar")}
                 <div>
                   <div style="font-weight:700; font-size:14px;">${u.name}</div>
                   <div style="font-size:11px; color:var(--text-muted);">${new Date(p.createdAt || Date.now()).toLocaleString()}</div>
@@ -1376,7 +1630,7 @@
     window.toggleLikePost = async function(postId) {
       const post = state.posts.find((x) => x.id === postId);
       if (!post) return;
-      const likes = post.likes || [];
+      const likes = [...(post.likes || [])];
       const idx = likes.indexOf(state.user.uid);
       if (idx >= 0) likes.splice(idx, 1);
       else likes.push(state.user.uid);
@@ -1401,10 +1655,10 @@
       container.innerHTML = friends.map((u) => `
         <div class="chat-list-item" onclick="openChatRoom('${u.uid}')">
           <div class="user-row">
-            <div class="mini-avatar">${(u.name || "U")[0]}</div>
+            ${renderAvatarHtml(u, "mini-avatar")}
             <div>
               <div style="font-weight:700;">${u.name}</div>
-              <div style="font-size:12px; color:var(--text-muted);">${u.online ? "🟢 Online" : formatLastSeen(u.lastSeen)}</div>
+              <div style="font-size:12px; color:var(--text-muted);">${u.online && !u.privacy?.hideLastSeen ? "🟢 Online" : formatLastSeen(u)}</div>
             </div>
           </div>
           <span style="font-size:12px; color:var(--text-muted);">Open →</span>
@@ -1423,9 +1677,12 @@
           const u = getUserById(uid);
           return `
             <div class="chat-list-item">
-              <div>
-                <div style="font-weight:700;">${u.name}</div>
-                <div style="font-size:11px; color:var(--text-muted);">Number hidden until accepted</div>
+              <div class="user-row">
+                ${renderAvatarHtml(u, "mini-avatar")}
+                <div>
+                  <div style="font-weight:700;">${u.name}</div>
+                  <div style="font-size:11px; color:var(--text-muted);">Number hidden until accepted</div>
+                </div>
               </div>
               <div style="display:flex; gap:6px;">
                 <button class="btn-primary" style="width:auto; padding:7px 12px;" onclick="acceptFriendRequest('${uid}')">Accept</button>
@@ -1443,16 +1700,17 @@
         return `
           <div class="chat-list-item">
             <div class="user-row" onclick="openUserPopup('${u.uid}')">
-              <div class="mini-avatar">${(u.name || "U")[0]}</div>
+              ${renderAvatarHtml(u, "mini-avatar")}
               <div>
                 <div style="font-weight:700;">${u.name}</div>
-                <div style="font-size:11px; color:var(--text-muted);">${alreadyFriend && u.phone ? u.phone : "🔒 Number hidden until friend"}</div>
+                <div style="font-size:11px; color:var(--text-muted);">${alreadyFriend && u.phone ? u.phone : "🔒 Number hidden"}</div>
               </div>
             </div>
-            ${alreadyFriend
-              ? `<button class="btn-secondary" onclick="openChatRoom('${u.uid}')">Chat</button>`
-              : `<button class="btn-primary" style="width:auto; padding:8px 12px;" onclick="sendFriendRequest('${u.uid}')">${sent ? "Requested" : "+ Add"}</button>`
-            }
+            <div>
+              ${alreadyFriend
+                ? `<button class="btn-secondary" onclick="openChatRoom('${u.uid}')">Chat</button>`
+                : `<button class="btn-primary" style="width:auto; padding:8px 12px;" onclick="sendFriendRequest('${u.uid}')">${sent ? "Requested" : "+ Add"}</button>`}
+            </div>
           </div>
         `;
       }).join("");
@@ -1496,7 +1754,11 @@
 
     window.openChatRoom = function(peerUid) {
       state.activePeerId = peerUid;
-      document.getElementById("chatRoom").classList.add("open");
+      const room = document.getElementById("chatRoom");
+      room.classList.add("open");
+      room.classList.toggle("shield-blur", !!state.privacyShield);
+      document.getElementById("privacyShieldBtn").classList.toggle("active", !!state.privacyShield);
+      document.getElementById("shieldPeekBar").style.display = state.privacyShield ? "flex" : "none";
       history.pushState({ chatRoom: peerUid }, "");
       updateActivePeerHeader();
 
@@ -1516,8 +1778,8 @@
       if (!state.activePeerId) return;
       const peer = getUserById(state.activePeerId);
       document.getElementById("chatPeerName").textContent = peer.name || "User";
-      document.getElementById("chatPeerAvatar").textContent = (peer.name || "U")[0];
-      document.getElementById("chatPeerStatus").textContent = peer.online ? "🟢 Online" : formatLastSeen(peer.lastSeen);
+      document.getElementById("chatPeerAvatar").outerHTML = renderAvatarHtml(peer, "mini-avatar").replace('class="mini-avatar"', 'id="chatPeerAvatar" class="mini-avatar"');
+      document.getElementById("chatPeerStatus").textContent = peer.online && !peer.privacy?.hideLastSeen ? "🟢 Online" : formatLastSeen(peer);
     }
 
     function renderChatMessages(msgs, chatId) {
@@ -1529,7 +1791,11 @@
         const mine = m.senderId === state.user.uid;
         if (!mine && !m.read) {
           updateDoc(doc(db, "chats", chatId, "messages", m.id), { read: true }).catch(() => {});
-          playBeep(760, 0.12);
+          if (state.lastNotifiedMsgId !== m.id) {
+            state.lastNotifiedMsgId = m.id;
+            const sender = getUserById(m.senderId);
+            triggerDeviceAlert("beep", `MK CHAT • ${sender.name}`, m.text || "Sent media");
+          }
         }
         let content = "";
         if (m.mediaType === "image" && m.mediaData) {
@@ -1542,7 +1808,12 @@
         if (m.text) content += `<div>${m.text}</div>`;
         const timeStr = new Date(m.createdAt || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         const tick = mine ? (m.read ? " ✓✓" : " ✓") : "";
-        return `<div class="msg-bubble ${mine ? "msg-out" : "msg-in"}">${content}<div style="font-size:10px; opacity:0.8; text-align:right; margin-top:3px;">${timeStr}${tick}</div></div>`;
+        return `
+          <div class="msg-bubble ${mine ? "msg-out" : "msg-in"}">
+            ${content}
+            <div style="font-size:10px; opacity:0.75; margin-top:4px; text-align:right;">${timeStr}${tick}</div>
+          </div>
+        `;
       }).join("");
       box.scrollTop = box.scrollHeight;
     }
@@ -1568,7 +1839,7 @@
         createdAt: now,
         ts: serverTimestamp()
       });
-      playBeep(660, 0.09);
+      triggerDeviceAlert("beep", "MK CHAT", "Message sent");
     }
 
     window.sendTextMessage = async function() {
@@ -1657,40 +1928,91 @@
     };
 
     window.startCall = function(type) {
-      playRingtone();
       const peer = getUserById(state.activePeerId);
+      triggerDeviceAlert("ring", `Incoming/Outgoing ${type} call`, `Calling ${peer.name}...`);
       showToast(`Ringing ${peer.name} (${type} call)...`);
     };
 
+    async function startCameraStream() {
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach((t) => t.stop());
+      }
+      state.cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: state.cameraFacing },
+        audio: true
+      });
+      const vid = document.getElementById("cameraVideo");
+      vid.srcObject = state.cameraStream;
+      const activeObj = FILTERS.find((x) => x.id === state.activeFilter) || FILTERS[0];
+      vid.style.filter = activeObj.css;
+      document.getElementById("activeFilterLabel").textContent = `Auto Filter: ${activeObj.label}`;
+    }
+
     window.openCameraModal = async function(target = "post") {
       state.cameraTarget = target;
+      if (!state.activeFilter) state.activeFilter = "neon";
       document.getElementById("cameraModal").classList.add("open");
       history.pushState({ modal: "camera" }, "");
 
       const strip = document.getElementById("filterStrip");
-      strip.innerHTML = FILTERS.map((f) => `
-        <button class="filter-chip ${state.activeFilter === f.id ? "active" : ""}" onclick="selectCameraFilter('${f.id}', '${f.css}')">${f.label}</button>
-      `).join("");
+      strip.innerHTML = FILTERS.map((f) =>
+        `<button class="filter-chip ${state.activeFilter === f.id ? "active" : ""}" onclick="selectCameraFilter('${f.id}', '${f.css}')">${f.label}</button>`
+      ).join("");
 
       try {
-        state.cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true });
-        document.getElementById("cameraVideo").srcObject = state.cameraStream;
+        await startCameraStream();
       } catch (_) {
-        showToast("Allow camera permission to capture");
+        showToast("Allow camera permission or use Upload button");
+      }
+    };
+
+    window.switchCameraFacing = async function() {
+      state.cameraFacing = state.cameraFacing === "user" ? "environment" : "user";
+      try {
+        await startCameraStream();
+        showToast(state.cameraFacing === "user" ? "Front camera" : "Back camera");
+      } catch (_) {
+        showToast("Could not switch camera");
       }
     };
 
     window.selectCameraFilter = function(id, css) {
       state.activeFilter = id;
+      const obj = FILTERS.find((x) => x.id === id) || FILTERS[0];
       document.getElementById("cameraVideo").style.filter = css;
-      document.querySelectorAll(".filter-chip").forEach((c) => c.classList.toggle("active", c.textContent.includes(FILTERS.find(x => x.id === id).label)));
+      document.getElementById("activeFilterLabel").textContent = `Filter: ${obj.label}`;
+      document.querySelectorAll(".filter-chip").forEach((c) => c.classList.toggle("active", c.textContent === obj.label));
+    };
+
+    window.uploadFromCameraGallery = function() {
+      document.getElementById("cameraGalleryInput").click();
+    };
+
+    window.handleCameraGalleryPick = async function(input) {
+      if (!input.files || !input.files[0]) return;
+      const f = input.files[0];
+      const dataUrl = await fileToDataUrl(f);
+      const mType = f.type.startsWith("video") ? "video" : "image";
+      input.value = "";
+
+      if (state.cameraTarget === "chat" && state.activePeerId) {
+        await sendMessageToPeer(state.activePeerId, f.name, dataUrl, mType);
+        showToast("Uploaded media to chat");
+      } else {
+        state.pendingCameraMedia = dataUrl;
+        state.pendingCameraType = mType;
+        openScreen("create");
+        renderCreatePreview();
+        showToast("Media uploaded to Create tab");
+      }
+      closeCameraModal();
     };
 
     window.captureCameraPhoto = async function() {
       const vid = document.getElementById("cameraVideo");
       const canvas = document.createElement("canvas");
-      canvas.width = vid.videoWidth || 640;
-      canvas.height = vid.videoHeight || 480;
+      canvas.width = vid.videoWidth || 1080;
+      canvas.height = vid.videoHeight || 1920;
       const ctx = canvas.getContext("2d");
       const filterObj = FILTERS.find((x) => x.id === state.activeFilter);
       if (filterObj && filterObj.css !== "none") ctx.filter = filterObj.css;
@@ -1704,6 +2026,7 @@
         state.pendingCameraMedia = stamped;
         state.pendingCameraType = "image";
         openScreen("create");
+        renderCreatePreview();
         showToast("Photo ready in Create tab");
       }
       closeCameraModal();
@@ -1726,13 +2049,14 @@
               state.pendingCameraMedia = reader.result;
               state.pendingCameraType = "video";
               openScreen("create");
+              renderCreatePreview();
             }
             closeCameraModal();
           };
           reader.readAsDataURL(blob);
         };
         state.mediaRecorder.start();
-        btn.textContent = "⏹ Stop Recording";
+        btn.textContent = "⏹ Stop";
         showToast("Recording video...");
       } else {
         state.mediaRecorder.stop();
@@ -1741,6 +2065,9 @@
     };
 
     window.closeCameraModal = function(pop = true) {
+      if (state.mediaRecorder && state.mediaRecorder.state === "recording") {
+        try { state.mediaRecorder.stop(); } catch (_) {}
+      }
       if (state.cameraStream) {
         state.cameraStream.getTracks().forEach((t) => t.stop());
         state.cameraStream = null;
@@ -1755,15 +2082,16 @@
       const hasStatus = state.statuses.some((s) => s.uid === uid);
       document.getElementById("userPopupContent").innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <h4>${u.name}</h4>
+          <div class="user-row">
+            ${renderAvatarHtml(u, "mini-avatar")}
+            <h4>${u.name}</h4>
+          </div>
           <button class="btn-secondary" onclick="closeUserPopup()">✕</button>
         </div>
-        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${u.bio || "MK CHAT Member"}</p>
-        <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">
-          Phone: ${isFriend(uid) && u.phone ? u.phone : "🔒 Hidden until friend"}
-        </p>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">${u.bio || ""}</p>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">${isFriend(uid) && u.phone ? u.phone : "🔒 Hidden until friend"}</p>
         <div style="display:flex; flex-direction:column; gap:8px;">
-          <button class="btn-primary" onclick="closeUserPopup(); openChatRoom('${uid}')">Send Message</button>
+          <button class="btn-primary" onclick="closeUserPopup(); openChatRoom('${uid}')">Message</button>
           ${hasStatus ? `<button class="btn-secondary" onclick="closeUserPopup(); openStatusForUser('${uid}')">View Status</button>` : ""}
         </div>
       `;
@@ -1778,12 +2106,22 @@
 
     function renderProfileTab() {
       const p = state.profile || {};
+      const activeAvatar = state.pendingProfilePhoto || p.photoURL || "";
+      const previewUser = { ...p, photoURL: activeAvatar };
+
       document.getElementById("profileCard").innerHTML = `
         <div class="user-row" style="margin-bottom:12px;">
-          <div class="mini-avatar" style="width:54px; height:54px; font-size:20px;">${(p.name || "M")[0]}</div>
+          ${renderAvatarHtml(previewUser, "mini-avatar", "width:60px; height:60px; font-size:22px;")}
           <div>
             <div style="font-weight:800; font-size:17px;">${p.name || "MK Member"}</div>
             <div style="font-size:12px; color:var(--text-muted);">${p.phone || p.email || ""}</div>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Profile Picture</label>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input id="profilePhotoInput" type="file" accept="image/*" class="input-box" style="padding:8px;" onchange="handleProfilePhotoPick(this)" />
+            <button class="btn-secondary" type="button" onclick="saveProfilePhoto()">Save Photo</button>
           </div>
         </div>
         <div class="field-group">
@@ -1797,14 +2135,28 @@
       `;
     }
 
+    window.handleProfilePhotoPick = async function(input) {
+      if (!input.files || !input.files[0]) return;
+      const dataUrl = await fileToDataUrl(input.files[0]);
+      state.pendingProfilePhoto = dataUrl;
+      renderProfileTab();
+    };
+
+    window.saveProfilePhoto = async function() {
+      if (!state.pendingProfilePhoto) return showToast("Choose a profile photo first");
+      await updateDoc(doc(db, "users", state.user.uid), { photoURL: state.pendingProfilePhoto });
+      if (state.user) {
+        await updateProfile(state.user, { photoURL: state.pendingProfilePhoto }).catch(() => {});
+      }
+      state.pendingProfilePhoto = "";
+      showToast("Profile picture saved");
+      renderProfileTab();
+    };
+
     window.saveProfileBio = async function() {
       const bio = document.getElementById("editBioInput").value.trim();
       await updateDoc(doc(db, "users", state.user.uid), { bio });
       showToast("Bio updated");
-    };
-
-    window.openSettingsModal = function() {
-      showToast("Theme & privacy controls ready");
     };
 
     window.logoutUser = async function() {
