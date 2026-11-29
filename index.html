@@ -159,7 +159,6 @@
     <div id="toast" class="toast"></div>
     <input type="file" id="quickProfilePhotoInput" accept="image/*" style="display:none;" onchange="handleQuickProfilePhotoPick(this)" />
 
-    <!-- AUTH SCREEN -->
     <div id="authScreen" class="auth-card">
       <div class="brand-wrap" style="justify-content:center; margin-bottom:10px;">
         <div class="brand-badge">MK</div>
@@ -204,7 +203,6 @@
       </div>
     </div>
 
-    <!-- MAIN APP -->
     <div id="mainApp" style="display:none;">
       <header class="top-header">
         <div class="brand-wrap">
@@ -219,7 +217,6 @@
       </header>
 
       <main class="main-content">
-        <!-- HOME FEED -->
         <section id="screen-home" class="screen active">
           <form class="search-bar-row" onsubmit="event.preventDefault(); executeHomeSearch();">
             <input id="homeSearchInput" class="input-box" type="search" placeholder="Search registered users or posts..." oninput="executeHomeSearch()" />
@@ -230,18 +227,16 @@
           <div id="homeFeedList"></div>
         </section>
 
-        <!-- CHATS -->
         <section id="screen-chats" class="screen">
           <form class="search-bar-row" onsubmit="event.preventDefault(); executeChatUserSearch();">
             <input id="findByPhoneInput" class="input-box" type="search" placeholder="Search registered users by name or phone..." oninput="executeChatUserSearch()" />
             <button type="submit" class="search-submit-btn">🔍 Search</button>
           </form>
           <div id="chatSearchResultsBox" style="margin-bottom:12px;"></div>
-          <h4 style="margin-bottom:8px; font-size:13px; color:var(--text-muted);">Chats & Registered Members (Auto-Friends)</h4>
+          <h4 style="margin-bottom:8px; font-size:13px; color:var(--text-muted);">Chats & Registered Members</h4>
           <div id="chatThreadsList"></div>
         </section>
 
-        <!-- CREATE -->
         <section id="screen-create" class="screen">
           <div class="post-card">
             <h3 style="margin-bottom:10px;">Create Post or 24h Status</h3>
@@ -269,7 +264,6 @@
           </div>
         </section>
 
-        <!-- FRIENDS & DIRECTORY -->
         <section id="screen-friends" class="screen">
           <form class="search-bar-row" onsubmit="event.preventDefault(); executeFriendsSearch();">
             <input id="searchFriendsInput" class="input-box" type="search" placeholder="Type full or partial name and press Search..." oninput="renderFriendsTab(false)" />
@@ -285,26 +279,23 @@
           <div id="suggestedFriendsList"></div>
         </section>
 
-        <!-- CONTACTS SYNC & MATCH -->
         <section id="screen-contacts" class="screen">
           <div class="stat-banner">
             <div>
-              <div style="font-weight:800; font-size:15px;">📒 Contacts on MK CHAT</div>
+              <div style="font-weight:800; font-size:15px;">📒 Phone Numbers</div>
               <div id="contactsSummarySub" style="font-size:12px; color:var(--text-muted); margin-top:2px;">
-                0 registered users • Auto-friends enabled
+                0 registered on top • Invite others below
               </div>
             </div>
-            <span id="contactsMatchedCount" class="badge-pill" style="font-size:12px; padding:5px 10px;">0 Friends</span>
+            <span id="contactsMatchedCount" class="badge-pill" style="font-size:12px; padding:5px 10px;">0 Registered</span>
           </div>
+
           <div class="post-card">
-            <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">
-              Every registered user on MK CHAT automatically appears here as your friend without needing a friend request. You can also sync or add phone numbers below.
-            </p>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-              <button type="button" class="btn-primary" style="flex:1;" onclick="syncDevicePhoneContacts()">📱 Sync Phone Contacts</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-primary" style="flex:1;" onclick="syncDevicePhoneContacts()">📱 Load Phone Numbers</button>
               <button type="button" class="btn-secondary" onclick="toggleManualContactForm()">➕ Add Number</button>
             </div>
-            <div id="manualContactBox" style="display:none; padding-top:10px; border-top:1px solid var(--border-soft);">
+            <div id="manualContactBox" style="display:none; margin-top:12px; padding-top:10px; border-top:1px solid var(--border-soft);">
               <div class="field-group">
                 <label class="field-label">Contact Name</label>
                 <input id="manualContactName" class="input-box" type="text" placeholder="e.g. Musa Bello" />
@@ -313,20 +304,22 @@
                 <label class="field-label">Phone Number (e.g. +2348012345678)</label>
                 <input id="manualContactPhone" class="input-box" type="tel" placeholder="+234..." />
               </div>
-              <button type="button" class="btn-primary" onclick="addManualPhoneContact()">Save & Match Contact</button>
+              <button type="button" class="btn-primary" onclick="addManualPhoneContact()">Save Number</button>
             </div>
           </div>
+
           <form class="search-bar-row" onsubmit="event.preventDefault(); renderContactsTab(true);">
-            <input id="searchContactsInput" class="input-box" type="search" placeholder="Search registered friends & contacts..." oninput="renderContactsTab(false)" />
+            <input id="searchContactsInput" class="input-box" type="search" placeholder="Search name or phone number..." oninput="renderContactsTab(false)" />
             <button type="submit" class="search-submit-btn">🔍 Search</button>
           </form>
-          <h4 style="margin-bottom:8px;">Registered Users (Auto-Friends)</h4>
+
+          <h4 style="margin-bottom:8px; color:var(--accent-1);">Registered on MK CHAT (Chat)</h4>
           <div id="registeredContactsList" style="margin-bottom:16px;"></div>
-          <h4 style="margin-bottom:8px;">Saved Phone Contacts (Not Yet Registered)</h4>
+
+          <h4 style="margin-bottom:8px; color:var(--text-muted);">Phone Numbers Not Registered (Invite)</h4>
           <div id="unregisteredContactsList"></div>
         </section>
 
-        <!-- PROFILE -->
         <section id="screen-profile" class="screen">
           <div class="post-card" id="profileCard"></div>
           <div class="post-card">
@@ -357,7 +350,6 @@
         </section>
       </main>
 
-      <!-- BOTTOM NAV -->
       <nav class="bottom-nav">
         <button class="nav-btn active" data-nav="home" onclick="openScreen('home')"><span>🏠</span><span>Home</span></button>
         <button class="nav-btn" data-nav="chats" onclick="openScreen('chats')"><span>💬</span><span>Chats</span></button>
@@ -368,7 +360,6 @@
       </nav>
     </div>
 
-    <!-- CHAT ROOM OVERLAY -->
     <div id="chatRoom" class="chat-room">
       <header class="top-header">
         <div class="user-row" onclick="openUserPopup(activePeerId)">
@@ -406,7 +397,6 @@
       </div>
     </div>
 
-    <!-- FULL-SCREEN CAMERA & AUTO FILTERS OVERLAY -->
     <div id="cameraModal" class="camera-fullscreen-overlay">
       <div class="camera-top-bar">
         <div>
@@ -430,7 +420,6 @@
       </div>
     </div>
 
-    <!-- THEMES & PRIVACY SETTINGS MODAL -->
     <div id="settingsModal" class="modal-overlay">
       <div class="modal-card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -478,7 +467,6 @@
       </div>
     </div>
 
-    <!-- STATUS VIEWER MODAL -->
     <div id="statusModal" class="modal-overlay">
       <div class="modal-card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
@@ -493,17 +481,14 @@
       </div>
     </div>
 
-    <!-- USER POPUP MODAL -->
     <div id="userPopupModal" class="modal-overlay">
       <div class="modal-card" id="userPopupContent"></div>
     </div>
 
-    <!-- PROFILE PHOTO OR STATUS CHOICE MODAL -->
     <div id="avatarChoiceModal" class="modal-overlay">
       <div class="modal-card" id="avatarChoiceContent"></div>
     </div>
 
-    <!-- IN-APP AUDIO / VIDEO CALL OVERLAY -->
     <div id="callOverlayModal" class="camera-fullscreen-overlay" style="z-index:85;">
       <div class="camera-top-bar">
         <div>
@@ -525,7 +510,6 @@
       </div>
     </div>
 
-    <!-- INCOMING CALL REAL-TIME ALERT MODAL -->
     <div id="incomingCallModal" class="camera-fullscreen-overlay" style="z-index:92; background:rgba(11,7,17,0.96);">
       <div class="camera-top-bar">
         <div>
@@ -544,12 +528,10 @@
       </div>
     </div>
 
-    <!-- POST COMMENTS & VIEWERS MODAL -->
     <div id="postEngageModal" class="modal-overlay">
       <div class="modal-card" id="postEngageContent"></div>
     </div>
 
-    <!-- FULL PROFILE PHOTO VIEWER MODAL -->
     <div id="fullPhotoModal" class="modal-overlay">
       <div class="modal-card" id="fullPhotoContent"></div>
     </div>
@@ -782,7 +764,6 @@
         return Array.from(map.values());
       }
 
-      // Auto-friend all registered users on MK CHAT so they appear as friends immediately
       function syncContactsWithRegisteredUsers() {
         const myUid = getCurrentUid();
         if (!appState.profile || !myUid) return;
@@ -1127,7 +1108,6 @@
         return (appState.savedContacts || []).some((c) => normalizePhoneDigits(c.phone) === targetDigits);
       }
 
-      // Every registered user on MK CHAT is automatically a friend
       function isFriend(uid) {
         if (!uid) return false;
         const myUid = getCurrentUid();
@@ -1666,7 +1646,6 @@
         return nameMatch || emailMatch || bioMatch || phoneMatch;
       }
 
-      // GLOBAL HOME SEARCH
       window.executeHomeSearch = function() {
         const inp = document.getElementById("homeSearchInput");
         const box = document.getElementById("homeSearchResultsBox");
@@ -1702,7 +1681,7 @@
                 <div>
                   <div style="display:flex; align-items:center; gap:6px;">
                     <span style="font-weight:700; font-size:13px;">${escapeHtml(u.name || "MK Member")}</span>
-                    <span class="badge-pill">Friend</span>
+                    <span class="badge-pill">Registered</span>
                   </div>
                   <div style="font-size:11px; color:var(--text-muted);">${getPhoneVisibilityLabel(u)}</div>
                 </div>
@@ -1747,7 +1726,7 @@
           const liked = (p.likes || []).includes(myUid);
           const commentCount = getPostCommentsList(p.id).length;
           const viewerCount = (p.viewers || []).length;
-          const friendBadge = p.uid === myUid ? `<span class="badge-pill">You</span>` : `<span class="badge-pill">Friend</span>`;
+          const friendBadge = p.uid === myUid ? `<span class="badge-pill">You</span>` : `<span class="badge-pill">Registered</span>`;
           let mediaTag = "";
           if (p.mediaType === "video" && p.mediaData) {
             mediaTag = `<video src="${p.mediaData}" controls class="post-media"></video>`;
@@ -1798,7 +1777,6 @@
         renderHomeFeed();
       };
 
-      // CHATS SEARCH
       window.executeChatUserSearch = function() {
         const inp = document.getElementById("findByPhoneInput");
         const resBox = document.getElementById("chatSearchResultsBox");
@@ -1827,7 +1805,7 @@
               <div class="user-row">
                 ${renderAvatarHtml(u, "mini-avatar")}
                 <div>
-                  <div style="font-weight:700;">${escapeHtml(u.name || "MK Member")} <span class="badge-pill">Friend</span></div>
+                  <div style="font-weight:700;">${escapeHtml(u.name || "MK Member")} <span class="badge-pill">Registered</span></div>
                   <div style="font-size:11px; color:var(--text-muted);">${getPhoneVisibilityLabel(u)}</div>
                 </div>
               </div>
@@ -1865,7 +1843,7 @@
                 <div>
                   <div style="display:flex; align-items:center; gap:6px;">
                     <span style="font-weight:700;">${escapeHtml(u.name || "MK Member")}</span>
-                    <span class="badge-pill">Friend</span>
+                    <span class="badge-pill">Registered</span>
                   </div>
                   <div style="font-size:12px; color:var(--text-muted);">${subLine}</div>
                 </div>
@@ -1876,7 +1854,6 @@
         }).join("");
       }
 
-      // FRIENDS & DIRECTORY SEARCH
       window.executeFriendsSearch = function() {
         const inp = document.getElementById("searchFriendsInput");
         if (inp) inp.blur();
@@ -1947,7 +1924,7 @@
               <div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <span style="font-weight:700;">${escapeHtml(u.name || "MK Member")}</span>
-                  <span class="badge-pill">Friend</span>
+                  <span class="badge-pill">Registered</span>
                 </div>
                 <div style="font-size:11px; color:var(--text-muted);">${getPhoneVisibilityLabel(u)}</div>
               </div>
@@ -1957,7 +1934,6 @@
         `).join("");
       }
 
-      // CONTACTS SYNC & MATCHING: Every registered user appears as an Auto-Friend in Contacts
       window.toggleManualContactForm = function() {
         const box = document.getElementById("manualContactBox");
         if (!box) return;
@@ -1981,9 +1957,8 @@
         writeJson(CONTACTS_KEY, appState.savedContacts);
         if (nameInp) nameInp.value = "";
         if (phoneInp) phoneInp.value = "";
-        syncContactsWithRegisteredUsers();
-        renderAllScreens();
-        showToast("Contact saved & matched against MK CHAT members");
+        renderContactsTab(false);
+        showToast("Phone number saved");
       };
 
       window.syncDevicePhoneContacts = async function() {
@@ -2007,18 +1982,41 @@
                 });
               });
               writeJson(CONTACTS_KEY, appState.savedContacts);
-              syncContactsWithRegisteredUsers();
-              renderAllScreens();
-              showToast(`Synced ${imported} contact(s) from phone`);
+              renderContactsTab(false);
+              showToast(`Loaded ${imported} phone number(s)`);
               return;
             }
           }
         } catch (_) {}
         const box = document.getElementById("manualContactBox");
         if (box) box.style.display = "block";
-        syncContactsWithRegisteredUsers();
         renderContactsTab(false);
-        showToast("All registered MK CHAT users are shown as Auto-Friends below");
+        showToast("Showing saved phone numbers — tap '+ Add Number' to add more");
+      };
+
+      window.inviteContactToMkChat = async function(contactName, contactPhone) {
+        const inviteText = `Assalamu Alaikum ${contactName || ""}! Join me on MK CHAT to chat, share posts, and call.`.trim();
+        try {
+          if (navigator.share) {
+            await navigator.share({ title: "Join MK CHAT", text: inviteText });
+            showToast("Invite sent");
+            return;
+          }
+        } catch (_) {}
+        const cleanDigits = String(contactPhone || "").replace(/[^\d+]/g, "");
+        if (cleanDigits) {
+          try {
+            window.open(`sms:${cleanDigits}?body=${encodeURIComponent(inviteText)}`, "_blank");
+            showToast(`Opening SMS invite to ${contactPhone}`);
+            return;
+          } catch (_) {}
+        }
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(inviteText);
+          }
+        } catch (_) {}
+        showToast(`Invite ready for ${contactName || contactPhone}`);
       };
 
       function renderContactsTab(explicitSearch = false) {
@@ -2029,88 +2027,106 @@
         const myUid = getCurrentUid();
         if (!regListEl || !unregListEl || !myUid) return;
 
-        syncContactsWithRegisteredUsers();
         const rawQ = (document.getElementById("searchContactsInput")?.value || "").trim();
         const q = rawQ.toLowerCase();
 
-        const registeredUsers = (appState.users || []).filter((u) => u && u.uid && u.uid !== myUid);
-        const matchedPhoneDigits = new Set();
-
-        const registeredMatches = registeredUsers.map((user) => {
-          const uDigits = normalizePhoneDigits(user.phone);
-          const matchedContact = uDigits
-            ? (appState.savedContacts || []).find((c) => normalizePhoneDigits(c.phone) === uDigits)
-            : null;
-          if (matchedContact && matchedContact.phone) {
-            matchedPhoneDigits.add(normalizePhoneDigits(matchedContact.phone));
-          }
-          return { contact: matchedContact, user };
+        const registeredByPhone = new Map();
+        (appState.users || []).forEach((u) => {
+          if (!u || !u.uid || u.uid === myUid) return;
+          const d = normalizePhoneDigits(u.phone);
+          if (d) registeredByPhone.set(d, u);
         });
 
-        const unregisteredContacts = (appState.savedContacts || []).filter((c) => {
+        const phoneEntries = (appState.savedContacts || []).map((c) => {
           const cDigits = normalizePhoneDigits(c.phone);
-          return !cDigits || !matchedPhoneDigits.has(cDigits);
+          const matchedUser = cDigits ? registeredByPhone.get(cDigits) : null;
+          return {
+            name: c.name || (matchedUser && matchedUser.name) || c.phone,
+            phone: c.phone || (matchedUser && matchedUser.phone) || "",
+            isRegistered: !!matchedUser,
+            user: matchedUser || null
+          };
         });
 
-        if (countPill) countPill.textContent = `${registeredMatches.length} Friends`;
+        const listedPhones = new Set(phoneEntries.map((x) => normalizePhoneDigits(x.phone)).filter(Boolean));
+        (appState.users || []).forEach((u) => {
+          if (!u || !u.uid || u.uid === myUid) return;
+          const d = normalizePhoneDigits(u.phone);
+          if (d && listedPhones.has(d)) return;
+          if (u.phone) {
+            phoneEntries.unshift({
+              name: u.name || "MK Member",
+              phone: u.phone,
+              isRegistered: true,
+              user: u
+            });
+            if (d) listedPhones.add(d);
+          }
+        });
+
+        const registeredTop = phoneEntries.filter((item) => item.isRegistered);
+        const unregisteredBottom = phoneEntries.filter((item) => !item.isRegistered);
+
+        if (countPill) countPill.textContent = `${registeredTop.length} Registered`;
         if (subText) {
-          subText.textContent = `${registeredMatches.length} registered user(s) on MK CHAT • Auto-friends enabled`;
+          subText.textContent = `${registeredTop.length} registered on top • ${unregisteredBottom.length} to invite below`;
         }
 
-        const filteredReg = registeredMatches.filter(({ contact, user }) => {
+        const matchesSearch = (item) => {
           if (!q) return true;
-          return userMatchesQuery(user, rawQ) || (contact && ((contact.name || "").toLowerCase().includes(q) || (contact.phone || "").toLowerCase().includes(q)));
-        });
+          const qDigits = normalizePhoneDigits(rawQ);
+          const nMatch = (item.name || "").toLowerCase().includes(q);
+          const pMatch = (item.phone || "").toLowerCase().includes(q);
+          const dMatch = !!(qDigits.length >= 2 && normalizePhoneDigits(item.phone).includes(qDigits));
+          return nMatch || pMatch || dMatch;
+        };
 
-        const filteredUnreg = unregisteredContacts.filter((contact) => {
-          if (!q) return true;
-          return (contact.name || "").toLowerCase().includes(q) || (contact.phone || "").toLowerCase().includes(q);
-        });
+        const filteredReg = registeredTop.filter(matchesSearch);
+        const filteredUnreg = unregisteredBottom.filter(matchesSearch);
 
         if (explicitSearch && q) {
-          showToast(`Found ${filteredReg.length} registered friend(s)`);
+          showToast(`Found ${filteredReg.length} registered & ${filteredUnreg.length} to invite`);
         }
 
         if (!filteredReg.length) {
-          regListEl.innerHTML = `<div class="post-card" style="font-size:12px; color:var(--text-muted);">${q ? `No registered friend matched "${escapeHtml(rawQ)}".` : "No other registered users on MK CHAT yet."}</div>`;
+          regListEl.innerHTML = `<div class="post-card" style="font-size:12px; color:var(--text-muted);">No registered phone number in this list yet.</div>`;
         } else {
-          regListEl.innerHTML = filteredReg.map(({ contact, user }) => {
-            const subInfo = contact
-              ? `📞 ${escapeHtml(user.phone || contact.phone)} • Saved as ${escapeHtml(contact.name)}`
-              : (user.phone ? `📞 ${escapeHtml(user.phone)}` : (user.email ? `✉️ ${escapeHtml(user.email)}` : "Registered MK CHAT Member"));
+          regListEl.innerHTML = filteredReg.map((item) => {
+            const u = item.user;
             return `
               <div class="chat-list-item">
-                <div class="user-row" onclick="openUserPopup('${user.uid}')">
-                  ${renderAvatarHtml(user, "mini-avatar")}
+                <div class="user-row" onclick="openChatRoom('${u.uid}')">
+                  ${renderAvatarHtml(u, "mini-avatar")}
                   <div>
-                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                      <span style="font-weight:700;">${escapeHtml(user.name || (contact && contact.name) || "MK Member")}</span>
-                      <span class="badge-pill">Friend ✓</span>
-                    </div>
-                    <div style="font-size:11px; color:var(--text-muted);">${subInfo}</div>
+                    <div style="font-weight:700; font-size:14px;">${escapeHtml(item.name)}</div>
+                    <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(item.phone)} • Registered</div>
                   </div>
                 </div>
-                <button type="button" class="btn-primary" style="width:auto; padding:7px 12px; font-size:12px;" onclick="openChatRoom('${user.uid}')">💬 Chat</button>
+                <button type="button" class="btn-primary" style="width:auto; padding:8px 14px; font-size:12px;" onclick="openChatRoom('${u.uid}')">💬 Chat</button>
               </div>
             `;
           }).join("");
         }
 
         if (!filteredUnreg.length) {
-          unregListEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted);">None</div>`;
+          unregListEl.innerHTML = `<div class="post-card" style="font-size:12px; color:var(--text-muted);">No phone numbers here. Tap "Load Phone Numbers" or "+ Add Number" to add numbers from your phone.</div>`;
         } else {
-          unregListEl.innerHTML = filteredUnreg.map((c) => `
-            <div class="chat-list-item" style="cursor:default;">
-              <div class="user-row" style="cursor:default;">
-                <div class="mini-avatar">${escapeHtml((c.name || "C")[0].toUpperCase())}</div>
-                <div>
-                  <div style="font-weight:700; font-size:13px;">${escapeHtml(c.name)}</div>
-                  <div style="font-size:11px; color:var(--text-muted);">${escapeHtml(c.phone)} • Not registered yet</div>
+          unregListEl.innerHTML = filteredUnreg.map((item) => {
+            const safeNameJs = escapeHtml(item.name).replace(/'/g, "&#39;");
+            const safePhoneJs = escapeHtml(item.phone).replace(/'/g, "&#39;");
+            return `
+              <div class="chat-list-item" style="cursor:default;">
+                <div class="user-row" style="cursor:default;">
+                  <div class="mini-avatar">${escapeHtml((item.name || "#")[0].toUpperCase())}</div>
+                  <div>
+                    <div style="font-weight:700; font-size:14px;">${escapeHtml(item.name)}</div>
+                    <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(item.phone)} • Not registered</div>
+                  </div>
                 </div>
+                <button type="button" class="btn-secondary" style="padding:8px 14px; font-size:12px; font-weight:700;" onclick="inviteContactToMkChat('${safeNameJs}', '${safePhoneJs}')">✉️ Invite</button>
               </div>
-              <span class="badge-pill">Pending</span>
-            </div>
-          `).join("");
+            `;
+          }).join("");
         }
       }
 
@@ -2646,7 +2662,7 @@
               ${renderAvatarHtml(u, "mini-avatar", "", { showPlus: true })}
               <div>
                 <h4>${escapeHtml(u.name || "MK Member")}</h4>
-                <span class="badge-pill">Friend</span>
+                <span class="badge-pill">Registered</span>
               </div>
             </div>
             <button class="btn-secondary" onclick="closeUserPopup()">✕</button>
